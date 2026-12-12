@@ -1,0 +1,25 @@
+# การวิเคราะห์ระบบรายงานผู้ป่วยใน
+
+ฐานระบบใหม่คือ main `7ef728612be97a1a00b3826ba2ae57c5372ecd0e` พร้อมชุด REA จาก `74507b638eb710a3abd2795258895ef88dc96a3c` ฐาน PHP คือ `40ef242ae0a0e993b8de71bd4ff70ccb92099add` ภายใต้ `php/inpatient/`
+
+เริ่มที่ [ความคืบหน้า](PROGRESS.md) และ [รายการตรวจ](MASTER_CHECKLIST.md) ตรวจ revision และเงื่อนไขตาม [Master Prompt](../../codex/rea/MASTER_PROMPT.md) รายการอ้างอิง [ระบบเดิม](LEGACY_ANALYSIS.md), [ระบบใหม่](SYSTEM_MAPPING.md), [ฐานข้อมูล](DATABASE_MAPPING.md), [กฎธุรกิจ](BUSINESS_RULES.md), [สูตร](FORMULA_CATALOG.md), [ช่องว่าง](GAP_ANALYSIS.md), [คำตัดสิน](DECISIONS.md), [ปัญหาเดิม](KNOWN_ISSUES.md), [ผลทดสอบ](TEST_RESULTS.md), [ประวัติเอกสาร](CHANGELOG.md) และ [การส่งต่องาน](NEXT_TASK.md)
+
+Observed หมายถึงสิ่งที่เห็นในซอร์สหรือผลรันโดยระบุชนิดหลักฐาน Derived คือผลไล่นิพจน์หรือคำนวณจากตัวอย่าง Unknown คือสิ่งที่ยังไม่มีหลักฐานพอ เส้นทาง PHP ในเอกสารเริ่มที่ `php/inpatient/`
+
+## ดัชนีรายงาน
+
+- [R01 รายงานประจำวัน](reports/R01.md)
+- [R02 รายงานประจำวันรวมทุกตึก](reports/R02.md)
+- [R03 รายงานประจำเดือน](reports/R03.md)
+- [R04 ยอดคงพยาบาลประจำวัน](reports/R04.md)
+- [R05 ยอดคงพยาบาลประจำเดือน](reports/R05.md)
+- [R06 Bed Turnover Rate](reports/R06.md)
+- [R07 LOS](reports/R07.md)
+- [R08 อัตราการครองเตียง](reports/R08.md)
+- [R09 Productivity](reports/R09.md)
+- [R10 แยกผู้ป่วยตามสาขา](reports/R10.md)
+- [R11 การผสมผสานอัตรากำลัง](reports/R11.md)
+- [R12 ชั่วโมงการพยาบาลต่อวันนอน](reports/R12.md)
+- [R13 อัตราการเกิดแผลกดทับ](reports/R13.md)
+- [R14 รายละเอียดแผลกดทับ](reports/R14.md)
+- [R15 อัตราการกลับมารักษาซ้ำ](reports/R15.md)
