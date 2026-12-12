@@ -2,8 +2,8 @@
 
 | Phase | ขอบเขต | สถานะ |
 |---|---|---|
-| 0 | ตรวจเอกสาร, revision/ancestry, CLI และต้นฉบับ, stack และ dependencies, API/โมเดล, baseline และรายงานปัญหา | VERIFIED ในเครื่อง ผล build ปกติและ R09 อยู่ใน TEST_RESULTS |
-| 1 | ไล่ workflow 20 หัวข้อ รายงาน R01–R15 แยกจอ/พิมพ์/Excel แค็ตตาล็อกสูตรและช่องว่าง | TODO ตรวจทีละรายงาน |
+| 0 | ตรวจเอกสาร, revision/ancestry, CLI และต้นฉบับ, stack และ dependencies, API/โมเดล, baseline และรายงานปัญหา | VERIFIED ตรวจ Remote SHA ของ Phase 0 แล้ว ผล build ปกติและ R09 อยู่ใน TEST_RESULTS |
+| 1 | ไล่ workflow 20 หัวข้อ รายงาน R01–R15 แยกจอ/พิมพ์/Excel แค็ตตาล็อกสูตรและช่องว่าง | VERIFIED งานวิเคราะห์ครบ 20 หัวข้อและ 15 รายงาน มีข้อค้างรายช่องทางระบุใน TEST_RESULTS |
 | 2 | คีย์ ชนิดข้อมูล ค่า NULL ประวัติ และ mapping | TODO |
 | 3 | บันทึกและแก้ไขสามเวร ยกยอดและตัวชี้วัด | TODO |
 | 4 | สิทธิ์ session ยืนยัน ส่งกลับ และข่าว | TODO |
