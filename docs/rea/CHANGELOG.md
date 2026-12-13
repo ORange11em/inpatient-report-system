@@ -16,3 +16,11 @@
 - เพิ่ม Alembic 0009 และ Model/API/ตัวนำเข้าเพื่อคงวันต้นทาง รองรับหัวข่าว 255 และให้ metadata ตรงดัชนีฐาน
 - แก้เวลาและ occurrence ของประวัติยืนยัน ปรับ reason code และตรวจเวลา/ผู้เขียนข่าวใน reconciliation
 - เพิ่ม `backend/tests/run_phase2_database_mapping.py` สร้าง PostgreSQL สมมติ ทดสอบ constraint, upgrade/downgrade และค่าที่คงอยู่
+
+## Phase 3 · Daily Entry and Calculation
+
+- 352768c วิเคราะห์ PHP, REA, ฟอร์มและช่องว่างก่อนแก้
+- f0cb1ec กรณีสูตรร่วม Python และ JavaScript
+- 95355d8 ป้องกันเขียนทับสาขาและตัวชี้วัด ตรวจวัน คีย์ และค่า NULL
+- 0563b52 ชุด PostgreSQL/HTTP สำหรับเวร การอ่านกลับและสองบัญชีพร้อมกัน
+- ปิดเฟสด้วย [เอกสารรายวัน](daily-entry/README.md) และ [รายงานตรวจรับ](phases/PHASE-03-DAILY-ENTRY.md) เตรียม Phase 4 โดยยังไม่เริ่ม

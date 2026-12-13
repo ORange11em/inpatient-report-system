@@ -32,3 +32,7 @@ API ในตารางอยู่ใต้ `/api/v1` Stated parity ใช้
 ## เพิ่มเติมจาก Phase 2
 
 [Database gaps DB01–DB13](database/DATABASE_GAPS.md) บันทึกหลักฐานระดับ schema และ importer แก้ 6 กลุ่ม ได้แก่ provenance ของ data_all/readmit, timezone และ occurrence ของประวัติยืนยัน, หัวข่าวที่เกิน 240, ดัชนี crosswalk และ reason code ข้อจำกัด late provenance, NULL ตัวนับ, คีย์ซ้ำและฐานเตียงย้อนหลังรอตรวจ staged export ตามเฟสงาน
+
+## Phase 3 · [ตารางก่อนและหลัง](daily-entry/DAILY_ENTRY_GAPS.md)
+
+E01–04 และ E09 FIXED ทดสอบแล้ว ป้องกันสูญเสียสาขา ป้องกันทับค่าข้ามหน้า แยกแผลกดทับที่ยังไม่ได้บันทึก ตรวจวันและ PK และไม่เพิ่มรุ่นเมื่อมีเพียง NULL ส่วน E05–06 MATCH E07–08 คงการป้องกันความผิดพลาดของระบบใหม่ ไม่แก้สูตรรายงาน

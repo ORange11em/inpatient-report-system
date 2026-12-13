@@ -22,3 +22,7 @@
 `ReportViewer.jsx:127–165` ดึง channel เพิ่มสำหรับ daily, monthly, census-month และ productivity ส่วน occupancy ใช้เส้นทางของตัวเอง `report-view.mjs:106–108` เลือก model ตาม channel และใช้ข้อมูลหลักเมื่อรายงานชนิดนั้นไม่มี channel เฉพาะ การพิมพ์ทำผ่าน window.print (:209) และ Excel XML มาจาก `spreadsheetXML` (:122–139 ใน report-view)
 
 รายละเอียดบทบาทและผลทดสอบ HTTP อยู่ใน [Phase 1](phases/PHASE-01-ANALYSIS.md)
+
+## Phase 3 · W02–W04
+
+[ทางเดินฟิลด์](daily-entry/CURRENT_WORKFLOW.md) เริ่มจาก EntryContextBar และ state ไปถึง Pydantic, SQLAlchemy และ PostgreSQL [เทียบกับ PHP](daily-entry/LEGACY_WORKFLOW.md) คีย์เวรใช้ PK ที่เชื่อมกับ legacy_shift_id อ่านสาขาด้วย entry_id ส่วนแผลกดทับและรีแอดมิตอ่านกลับจาก entry-form และ /indicators ตามหอและวันหรือเดือน ดู [การเขียนข้ามหน้า](daily-entry/INDICATOR_ENTRY.md)

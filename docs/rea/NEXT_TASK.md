@@ -1,3 +1,15 @@
+# ส่งต่องาน Phase 4 · รอคำสั่ง
+
+สาขา feature/rea-inpatient-migration ให้ fetch และตรวจ SHA กับ GitHub ก่อนทำงาน อ่าน AGENTS.md, codex/rea/MASTER_PROMPT.md ข้อ 12, [สถานะ](PROGRESS.md), [Phase 3](phases/PHASE-03-DAILY-ENTRY.md), [ธุรกรรม](daily-entry/DATA_INTEGRITY.md) และ [ข้อจำกัด](KNOWN_ISSUES.md)
+
+1. เมื่อได้รับคำสั่ง ตรวจ login_check.php, sess_uin.php, menu.php, confirm_data.php, confirm_data_save.php, return.php, return_save.php, no_confirm.php และข่าว เทียบ permissions.py, api.py, AuthProvider, entries, history และหน้าผู้ดูแล
+2. แยกสิทธิ์ผู้บันทึก ผู้ดูรายงาน ผู้ดูแล และผู้ใช้หลายหอ ตรวจวงจรบันทึก → ยืนยัน → ส่งกลับพร้อมเหตุผล → แก้ → ยืนยันซ้ำ การเปลี่ยนรุ่น รายการค้างและเหตุการณ์ย้อนหลัง ตรวจ session, logout และลิงก์ความพึงพอใจตามขอบเขตที่ได้รับ
+3. ก่อนแก้รีรัน [คำสั่งทดสอบ](daily-entry/TEST_RESULTS.md) คาด backend 39, frontend 65, workflow 683, phase3 HTTP 123 และการชนกัน 3 คู่ ห้ามทำให้การบันทึกข้ามหน้ากลับมาเขียนทับกัน
+4. ไม่มีสูตรรายเวรค้าง แยก R01/R09 ซึ่งต่างเดิมออกจาก regression งานสิทธิ์ อย่าแก้รายงานข้ามเฟส
+
+<details>
+<summary>ประวัติการส่งต่อ Phase 3</summary>
+
 # ส่งต่องาน Phase 3
 
 เมื่อได้รับคำสั่งให้เริ่ม ให้ fetch สาขา `feature/rea-inpatient-migration` และตรวจ SHA ก่อนอ่าน [Phase 2](phases/PHASE-02-DATABASE.md), [Database gaps](database/DATABASE_GAPS.md) และ [กฎธุรกิจ](BUSINESS_RULES.md)
@@ -22,5 +34,7 @@
 4. รัน backend unittest และ frontend unit ตาม baseline คาด 38 และ 50 ผ่านบน revision เดิม รัน `../.inpatient-rea/venv/bin/python codex/rea/check_productivity.py` คาด exit 1 และ R09 ต่าง 4/12 เพราะสูตรยังไม่อยู่ในขอบเขต Phase 2
 
 ผลและวิธีทำซ้ำของ Phase 1 อยู่ใน [TEST_RESULTS](TEST_RESULTS.md) และ [Known issues](KNOWN_ISSUES.md)
+
+</details>
 
 </details>

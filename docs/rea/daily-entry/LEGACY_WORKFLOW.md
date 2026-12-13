@@ -8,12 +8,12 @@
 | 3–4 | frm1 POST กลับหน้าเดิม วันที่เริ่มวันนี้ พ.ศ. เลือก wage_type เรียงรหัสขึ้น แปลงวันด้วย FormatDateDefault ลบ 543 ก่อนค้น | insert_data.php 125–180, js/dp.js 1–28, myclass.php 6–9, db/db_inpatient.sql 224–236 |
 | 5–6 | SELECT i_status ตามหอ วัน เวร ถ้าไม่ใช่สตริงว่างชี้ไปหน้าแก้ไข ส่วนหน้าแก้เปิดแถว 0 และล็อกแถว 1 ค่าว่าง/NULL ในระบบเก่าไม่ใช่หลักฐานว่าคีย์ไม่ซ้ำ | insert_data.php 180–190, edit_data.php 174–186 |
 | 7–9 | ค้น data_all ของหอที่วันไม่เกินวันเลือก เรียงวันและรหัสเวรลง เอาแถวแรก ใช้เตียงของแถวนั้นและคงเหลือ PT/NB เป็นค่าเริ่มต้นที่แก้ได้ | insert_data.php 191–197,392 |
-| 10–11 | onkeyup ของตัวนับสองกลุ่มเรียก calPatientPT และ calPatientNB ช่องว่างคิดเป็น 0 ค่าอื่นผ่าน parseInt เขียน patient_day เฉพาะเมื่อมีช่องปลายทางในฟอร์มบ่าย | insert_data.php 14–99,269–364,420–437, edit_data.php 13–98,412–433 |
+| 10–11 | onkeyup ของตัวนับสองกลุ่มเรียก calPatientPT และ calPatientNB ช่องว่างคิดเป็น 0 ค่าอื่นผ่าน parseInt เขียน patient_day เฉพาะเมื่อมีช่องปลายทางในฟอร์มบ่าย | insert_data.php 14–99,269–365,420–437, edit_data.php 13–98,412–433 |
 | 12–13 | แต่ละเวรรับประเภท 5 ลงมา 1 เตียง และ HN/RN/TN/PN/AID ตามลำดับ | insert_data.php 368–411, manage_data.php 26–36 |
 | 14 | เฉพาะบ่ายแสดงสาขาและแผลกดทับ หน้าแก้อ่าน data_split_patient และ pressure ตามหอ/วัน ทุกเวรอ่าน readmit ด้วยหอและ YYYY-MM | insert_data.php 420–564, edit_data.php 412–565 |
 | 15–16 | frm2 onsubmit เรียก chkData ตรวจเตียงว่างเฉพาะเพิ่ม ทั้งสองหน้าถามยืนยัน ผู้ใช้ยกเลิกได้ การเทียบผลรวมประเภทถูก comment | insert_data.php 200–269, edit_data.php 196–260 |
 | 17 | manage_data.php อ่าน POST ตรวจวันและเวร แยก st=save/edit จัดเตรียม INSERT/UPDATE หลัก รันคำสั่งสาขาและ REPLACE ตัวชี้วัดก่อนรัน SQL หลัก จากนั้นไป report_day สำเร็จบางส่วนได้บน MyISAM | manage_data.php 3–112, db/db_inpatient.sql 40–166 |
-| 18–19 | อ่านแถวเดิม คำนวณวันนอนซ้ำ แก้เฉพาะคีย์เดิม ยืนยันเพิ่ม data_confirm และตั้ง 1 ส่งกลับตั้ง 0 | edit_data.php 176–192, confirm_data.php 43–52, confirm_data_save.php 12–14, return.php 98–123, return_save.php 10 |
+| 18–19 | อ่านแถวเดิม คำนวณวันนอนซ้ำ แก้เฉพาะคีย์เดิม ยืนยันเพิ่ม data_confirm และตั้ง 1 ส่งกลับตั้ง 0 | edit_data.php 176–193, confirm_data.php 43–52, confirm_data_save.php 12–14, return.php 98–123, return_save.php 10 |
 | 20 | เปิดรายการใหม่จึงค้นยอดอีกครั้ง ไม่มีคำสั่งปรับแถวถัดไปใน UPDATE | insert_data.php 191–197, manage_data.php 95–109 |
 
 ทั้งสองฟอร์ม include sess_uin, connect, header, account_data, menu, myclass และ footer ส่วน myarray.php 2–3 เป็นชื่อเดือน ไม่พบสูตรเวรในไฟล์นั้น ตรวจ jQuery 1.4.4, datepicker 1.8.10 และ dp.js ที่ฟอร์มโหลดแยกจากฟังก์ชันตัวเลข

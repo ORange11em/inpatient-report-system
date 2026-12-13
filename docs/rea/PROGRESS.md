@@ -1,5 +1,13 @@
 # ความคืบหน้า
 
+## สถานะปัจจุบัน · Phase 3 เสร็จตามขอบเขตทดสอบ
+
+- Current Phase 3 ถึง 3.16 เสร็จการตรวจรับและส่งต่อ Current Report ไม่มีการแก้สูตรรายงาน
+- Branch `feature/rea-inpatient-migration` ตรวจ remote ชุดทดสอบล่าสุดก่อนเอกสารปิดเฟสที่ `0563b520a66746b3b62a2608c9bc636c69c90982` โค้ดใช้งานที่ 95355d8
+- สูตรตรง 14/14 เหลือ 0 ในขอบเขตนี้ กรณียกยอดผ่าน 20/20 แก้ E01–04 และ E09 [รายชื่อไฟล์](daily-entry/IMPLEMENTATION_SUMMARY.md)
+- Backend 39, Frontend 65, workflow 683, HTTP ชุดใหม่ 123, การชนกัน 3 คู่ และจอ 12 กรณีผ่าน Build ปกติติด Sarabun แต่ Webpack พร้อมฟอนต์ในเครื่องผ่าน รายงานต่าง 6/94 เท่าเดิม [ผลเต็ม](daily-entry/TEST_RESULTS.md)
+- Phase 4 รอคำสั่ง [ส่งต่องาน](NEXT_TASK.md) ข้อความด้านล่างเป็นประวัติ ณ เวลาทำงานแต่ละช่วง
+
 ## ประวัติ · Phase 2 เสร็จตามขอบเขตทดสอบ
 
 | Subphase | Completed Tables / Fields | ผล / สิ่งที่เหลือ |

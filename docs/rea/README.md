@@ -1,5 +1,7 @@
 # การวิเคราะห์ระบบรายงานผู้ป่วยใน
 
+**Phase 3** [สรุปการบันทึกรายเวร](phases/PHASE-03-DAILY-ENTRY.md) · [เอกสารรายวัน 18 ไฟล์](daily-entry/README.md) · [ผลทดสอบ](daily-entry/TEST_RESULTS.md) · [ข้อเปลี่ยนแปลงสำหรับผู้เรียก API](daily-entry/INDICATOR_ENTRY.md)
+
 ฐานระบบใหม่คือ main `7ef728612be97a1a00b3826ba2ae57c5372ecd0e` พร้อมชุด REA จาก `74507b638eb710a3abd2795258895ef88dc96a3c` ฐาน PHP คือ `40ef242ae0a0e993b8de71bd4ff70ccb92099add` ภายใต้ `php/inpatient/`
 
 เริ่มที่ [ความคืบหน้า](PROGRESS.md) และ [รายการตรวจ](MASTER_CHECKLIST.md) ตรวจ revision และเงื่อนไขตาม [Master Prompt](../../codex/rea/MASTER_PROMPT.md) รายการอ้างอิง [ระบบเดิม](LEGACY_ANALYSIS.md), [ระบบใหม่](SYSTEM_MAPPING.md), [ฐานข้อมูล](DATABASE_MAPPING.md), [กฎธุรกิจ](BUSINESS_RULES.md), [สูตร](FORMULA_CATALOG.md), [ช่องว่าง](GAP_ANALYSIS.md), [คำตัดสิน](DECISIONS.md), [ปัญหาเดิม](KNOWN_ISSUES.md), [ผลทดสอบ](TEST_RESULTS.md), [ประวัติเอกสาร](CHANGELOG.md) และ [การส่งต่องาน](NEXT_TASK.md)

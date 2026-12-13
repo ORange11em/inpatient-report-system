@@ -61,3 +61,7 @@ REA CLI `analyze-javascript-application --detail complete --json` วิเค�
 ## Phase 2
 
 ตรวจ fresh/upgrade/downgrade 0009, PostgreSQL constraints, import/reconcile/rerun, สำรองและกู้คืนบนฐานสมมติผ่าน Runbook และค่า expected/actual อยู่ใน [Database test results](database/DATABASE_TEST_RESULTS.md) Backend ผ่าน 38/38, frontend 50/50 ขณะที่ build ปกติยังติด Sarabun และ Webpack + fixture ผ่าน
+
+## Phase 3
+
+[ผลก่อนและหลัง](daily-entry/TEST_RESULTS.md) และ [ตัวอย่าง](daily-entry/TEST_CASES.md) ใช้ฐานสมมติแยก ทดสอบสูตร 14 รายการ ยกยอด 20 กรณี SQL อ่านกลับ 28+26+4 ช่อง การชนกันสามคู่ และ Chromium 12 รูปแบบจอ ผ่านตามขอบเขต ส่วน build ปกติและรายงานมีปัญหาเดิม
