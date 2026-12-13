@@ -332,6 +332,7 @@ async def perform(source_path: Path, apply_changes: bool, actor_username: str | 
                 updated_at = parse_last_date(row.get("last_date"))
                 if updated_at is not None:
                     entry_kwargs["updated_at"] = updated_at
+                    entry_kwargs["legacy_updated_at"] = updated_at
                 entry = DailyEntry(**entry_kwargs)
                 db.add(entry)
                 await db.flush()

@@ -8,14 +8,15 @@ import re
 import sys
 import uuid
 from collections import Counter
-from datetime import date, datetime, time, timedelta, timezone
+from datetime import date, datetime, time, timezone
 from pathlib import Path
 
 from sqlalchemy import select
 
-from app.cli.import_legacy import SOURCE_SYSTEM, check_local_development_target, find_actor
+from app.cli.import_legacy import BANGKOK_TZ, SOURCE_SYSTEM, check_local_development_target, find_actor
 from app.db import get_session_factory
 from app.models import (
+    ANNOUNCEMENT_TITLE_MAX_LENGTH,
     Announcement,
     DailyEntry,
     LegacyImportIssue,
@@ -29,8 +30,6 @@ from app.models import (
     Ward,
 )
 from app.schemas import SPECIALTY_CODES
-
-BANGKOK_TZ = timezone(timedelta(hours=7))
 
 SPLIT_FIELDS: tuple[str, ...] = tuple(
     f"{code}_{category}" for category in ("n", "s") for code in SPECIALTY_CODES
@@ -246,7 +245,7 @@ def parse_news_row(row: dict[str, str]) -> tuple[int, str, str, bool, datetime, 
     title = (row.get("title_news") or "").strip()
     if _is_null_token(title):
         raise ValueError("blank_news_title")
-    if len(title) > 240:
+    if len(title) > ANNOUNCEMENT_TITLE_MAX_LENGTH:
         raise ValueError("news_title_too_long")
 
     detail = (row.get("detail_news") or "").strip()
@@ -566,6 +565,7 @@ async def perform_table(
                         "readmit_count": readmit_count,
                         "discharge_count": discharge_count,
                         "updated_by": actor.id,
+                        "legacy_service_date": source_idate,
                     }
                     if source_idate is not None:
                         item_kwargs["updated_at"] = datetime.combine(source_idate, time.min, tzinfo=timezone.utc)

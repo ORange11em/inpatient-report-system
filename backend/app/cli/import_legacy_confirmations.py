@@ -19,7 +19,7 @@ from app.models import (
     DailyEntry, LegacyConfirmationRecord, LegacyImportIssue, MigrationBatch,
     ShiftType, User, UserGlobalRole, Ward,
 )
-from app.cli.import_legacy import SOURCE_SYSTEM
+from app.cli.import_legacy import BANGKOK_TZ, SOURCE_SYSTEM
 
 
 def parse_args():
@@ -45,18 +45,17 @@ def parse_optional_date(raw):
     value = (raw or "").strip()
     if not value:
         return None
-    return date.fromisoformat(value)
+    try:
+        return date.fromisoformat(value)
+    except ValueError:
+        raise ValueError("invalid_ward_date_or_shift") from None
 
 
 def parse_optional_datetime(raw):
     value = (raw or "").strip()
     if not value:
         return None
-    parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
-    if parsed.tzinfo is None:
-        # MySQL DATETIME stores no zone; preserve its wall-clock value as naive.
-        return parsed
-    return parsed
+    return datetime.fromisoformat(value.replace("Z", "+00:00"))
 
 
 def safe_row_hash(row, ordinal):
@@ -114,17 +113,19 @@ async def run(source_path, map_path, apply, operator_username):
         ordinal_counts = Counter()
         for row in rows:
             raw_user = (row.get("cuser") or "").strip() or None
-            event_hash = hashlib.sha256(json.dumps(row, ensure_ascii=False, sort_keys=True).encode()).hexdigest()
+            event_hash = safe_row_hash(row, 1)
             ordinal_counts[event_hash] += 1
             row_hash = safe_row_hash(row, ordinal_counts[event_hash])
             try:
                 ward_code = (row.get("ward") or "").strip()
                 service_date = parse_optional_date(row.get("idate"))
-                raw_shift = (row.get("wage_type_id") or "").strip()
-                if not ward_code or service_date is None or not raw_shift.isdecimal():
+                raw_shift = (row.get("wage_type_id") or "").strip().lstrip("0")
+                if not ward_code or service_date is None or not raw_shift.isdecimal() or len(raw_shift) > 5:
                     raise ValueError("invalid_ward_date_or_shift")
                 source_dates.append(service_date)
                 shift_id = int(raw_shift)
+                if not 1 <= shift_id <= 32767:
+                    raise ValueError("invalid_ward_date_or_shift")
                 ward = await db.scalar(select(Ward).where(Ward.legacy_code == ward_code))
                 shift = await db.scalar(select(ShiftType).where(ShiftType.legacy_shift_id == shift_id))
                 if not ward:
@@ -135,6 +136,9 @@ async def run(source_path, map_path, apply, operator_username):
                     stamp = parse_optional_datetime(row.get("cdate"))
                 except ValueError:
                     raise ValueError("invalid_confirmation_timestamp") from None
+                if stamp is not None and stamp.tzinfo is None:
+                    # Legacy PHP creates cdate in Asia/Bangkok; don't depend on the import host's timezone.
+                    stamp = stamp.replace(tzinfo=BANGKOK_TZ)
                 target_entry = await db.scalar(select(DailyEntry).where(
                     DailyEntry.ward_id == ward.id,
                     DailyEntry.service_date == service_date,
@@ -153,9 +157,9 @@ async def run(source_path, map_path, apply, operator_username):
                 if not target_entry:
                     issues.append((row_hash, "daily_entry_not_found"))
                 prepared.append((row_hash, ward, shift_id, service_date, raw_user, mapped_user, stamp, target_entry))
-            except (ValueError, TypeError):
+            except ValueError as exc:
                 table_counts["rows_invalid"] += 1
-                issues.append((row_hash, "invalid_ward_date_or_shift"))
+                issues.append((row_hash, str(exc)))
                 continue
 
         batch = None

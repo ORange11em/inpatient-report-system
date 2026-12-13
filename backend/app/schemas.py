@@ -4,6 +4,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from app.models import ANNOUNCEMENT_TITLE_MAX_LENGTH
 from app.security import PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH, validate_password_policy
 
 
@@ -12,7 +13,7 @@ class StrictModel(BaseModel):
 
 
 class AnnouncementInput(StrictModel):
-    title: str = Field(min_length=1, max_length=240)
+    title: str = Field(min_length=1, max_length=ANNOUNCEMENT_TITLE_MAX_LENGTH)
     body: str = Field(min_length=1)
     published: bool = False
 

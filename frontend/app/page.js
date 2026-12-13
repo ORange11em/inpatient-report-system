@@ -58,7 +58,7 @@ export default function HomePage() {
     {error && !draft && !deleting && news.length > 0 && <p role="alert" className="ui-field-error">{error}</p>}
   </Card>;
   return <AppShell><Dashboard {...{ announcements }} /><Dialog open={Boolean(draft && user?.is_admin)} onClose={() => { if (!busy) setDraft(null); }} title={draft?.id ? "แก้ไขข่าวประกาศ" : "เพิ่มข่าวประกาศ"} busy={busy}>{draft && user?.is_admin && <form onSubmit={save} className="home-news-form"><fieldset className="plain-fields" disabled={busy}>
-    <TextInput required label="หัวข้อข่าว" maxLength={240} value={draft.title} onChange={e => setDraft({...draft,title:e.target.value})} />
+    <TextInput required label="หัวข้อข่าว" maxLength={255} value={draft.title} onChange={e => setDraft({...draft,title:e.target.value})} />
     <FormField label="รายละเอียด" required>{field => <textarea {...field} className="ui-input" rows={6} value={draft.body} onChange={e => setDraft({...draft,body:e.target.value})} />}</FormField>
     <label className="home-publish"><input type="checkbox" checked={draft.published} onChange={e => setDraft({...draft,published:e.target.checked})} /> เผยแพร่ให้หอผู้ป่วย</label>
     {error && <p role="alert" className="ui-field-error">{error}</p>}<div className="ui-actions"><Button type="submit" icon="save" loading={busy}>บันทึกข่าว</Button><Button variant="secondary" disabled={busy} onClick={() => setDraft(null)}>ยกเลิก</Button></div>

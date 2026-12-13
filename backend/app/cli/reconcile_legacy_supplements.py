@@ -4,7 +4,7 @@ import asyncio
 import json
 import sys
 from collections import Counter
-from datetime import timezone
+from datetime import datetime, time, timezone
 from pathlib import Path
 from uuid import UUID
 
@@ -94,6 +94,7 @@ async def reconcile_table(
         skips: Counter[str] = Counter()
         occurrences: Counter[str] = Counter()
         parsed_rows = []
+        legacy_idate_fallback_matches = 0
 
         for row in rows:
             try:
@@ -248,7 +249,11 @@ async def reconcile_table(
                     mismatch_fields["discharge_count"] += 1
                     row_mismatch = True
                 if source_idate is not None:
-                    target_date = target.updated_at.astimezone(timezone.utc).date() if target.updated_at else None
+                    target_date = target.legacy_service_date
+                    if target_date is None and target.updated_at == datetime.combine(source_idate, time.min, tzinfo=timezone.utc):
+                        # Pre-0009 imports encoded the source calendar date as exact UTC midnight.
+                        target_date = source_idate
+                        legacy_idate_fallback_matches += 1
                     if target_date == source_idate:
                         target_totals["provenance_idate_rows"] += 1
                     else:
@@ -291,6 +296,9 @@ async def reconcile_table(
                 if bool(target.published) != published:
                     mismatch_fields["published"] += 1
                     row_mismatch = True
+                if target.created_at != created_at:
+                    mismatch_fields["created_at"] += 1
+                    row_mismatch = True
                 if actor_map and target.publisher_username != expected_publisher:
                     mismatch_fields["publisher_username"] += 1
                     row_mismatch = True
@@ -320,6 +328,8 @@ async def reconcile_table(
             if not (source_only or target_only_or_stale or mismatched_rows or errors)
             else "mismatch_or_unresolved",
         }
+        if table_name == "readmit":
+            summary["legacy_idate_fallback_matches"] = legacy_idate_fallback_matches
         await db.rollback()
         return summary
 

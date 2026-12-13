@@ -25,6 +25,7 @@ DAILY_COUNT_FIELDS = (
     "patient_type1", "patient_type2", "patient_type3", "patient_type4", "patient_type5",
     "em_hn", "em_rn", "em_tn", "em_pn", "em_aid",
 )
+ANNOUNCEMENT_TITLE_MAX_LENGTH = 255
 
 
 class Base(DeclarativeBase):
@@ -34,7 +35,7 @@ class Base(DeclarativeBase):
 class Announcement(Base):
     __tablename__ = "announcements"
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    title: Mapped[str] = mapped_column(String(240))
+    title: Mapped[str] = mapped_column(String(ANNOUNCEMENT_TITLE_MAX_LENGTH))
     body: Mapped[str] = mapped_column(Text)
     published: Mapped[bool] = mapped_column(default=False)
     version: Mapped[int] = mapped_column(Integer, default=1)
@@ -188,6 +189,8 @@ class DailyEntry(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now())
 
+    legacy_updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
 
 class SpecialtyCount(Base):
     __tablename__ = "specialty_counts"
@@ -232,6 +235,7 @@ class ReadmissionMonthly(Base):
     discharge_count: Mapped[int] = mapped_column(Integer, nullable=False)
     updated_by: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now())
+    legacy_service_date: Mapped[date | None] = mapped_column(Date)
 
 
 class SubmissionEvent(Base):
@@ -265,6 +269,7 @@ class LegacyKeyMap(Base):
     migration_batch_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True),
         ForeignKey("migration_batches.id", ondelete="SET NULL", name="fk_legacy_key_map_migration_batch"),
+        index=True,
     )
 
 
