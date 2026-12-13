@@ -52,3 +52,7 @@ REA 7.1.0 ผ่าน 7 ไฟล์ PHP CLI ผ่าน 13 นิพจน์
 ตรวจ remote f0cb1ec แล้ว ก่อนแก้ S1 ข้อมูลเหลือ 1/26 ช่อง การแก้เดือนโดยไม่ส่งค่าต้นทางได้ 200 และ PATCH ที่มีเฉพาะส่วนเสริม NULL เพิ่มรุ่นโดยไม่เปลี่ยนข้อมูล แก้ใน backend/app/api.py, schemas.py, frontend/app/entries และ indicators, lib/api.js, entry-workspace.mjs พร้อม daily-formulas.test.mjs
 
 ผลหลังแก้ 39 backend, 65 frontend, 683 workflow ผ่าน การอ่านกลับ 28+26+4 ค่าตรงกัน PostgreSQL ตรวจการเขียนจากสองบัญชีและ rollback ผ่าน ตรวจ Phase 2 ผ่าน Build ใช้ฟอนต์ในเครื่อง รายงานยังต่าง 6 ค่าเดิม เตรียมเก็บชุดทดสอบและผลตรวจรับ
+
+### ชุดทดสอบรับงาน
+
+ตรวจ remote 95355d8 แล้ว เพิ่ม backend/tests/run_phase3_entries.py แยก PostgreSQL ชั่วคราวและใช้ HTTP จริง ตรวจ 123 สถานะ HTTP ผ่าน พร้อมตรวจ SQL และการชนกันจริง 3 คู่แยกจากจำนวนดังกล่าว Chromium ผ่าน 6 ความกว้าง × 2 ระดับตัวอักษร งานคงเหลือสรุปผลและส่งต่องาน
