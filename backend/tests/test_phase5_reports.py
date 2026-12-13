@@ -100,3 +100,28 @@ class PhaseFiveReports(TestCase):
             self.assertEqual(total["ช่วงเตียงว่าง"], 1.25)
             self.assertEqual(total["รวมจำหน่าย NB"], 1)
             self.assertEqual(b["คงพยาบาล PT"], 0)
+
+    def test_r05_calendar_span_and_group_totals(self):
+        # 31 December days + 31 January days + 29 February days.
+        start = date(2027, 12, 1)
+        records = [
+            row(20, day=date(2027, 12, 31), beds=20, pt_on=10, nb_on=3),
+            row(20, "b", beds=20, pt_on=25, nb_on=3),
+            row(10, beds=25, pt_on=10, pt_in=56, pt_home=10, pt_ad=5),
+        ]
+        for channel in ("screen", "print", "excel"):
+            a, b, group1, group2, total = report("census-month", records, channel, start)
+            self.assertEqual([r["หอผู้ป่วย"] for r in (group1, group2)],
+                             ["รวมหอกลุ่ม 1", "รวมหอกลุ่ม 2"])
+            self.assertEqual([total[key] for key in ("เตียง", "ยกมา PT", "ยกไป PT", "Patient Day PT",
+                                                     "เฉลี่ยนอน PT", "ครองเตียง (%)")],
+                             [45, 35, 81, 86, .95, 3.78])
+            self.assertEqual(a["ยกไป PT"], 56)
+            self.assertEqual(b["ยกไป PT"], 25)
+        self.assertEqual(report("census-month", [], start=start), [])
+
+    def test_r05_one_month_uses_calendar_days_including_leap_day(self):
+        for year, month, days in ((2027, 2, 28), (2028, 2, 29), (2028, 4, 30), (2028, 1, 31)):
+            start, end = date(year, month, 1), date(year, month, days)
+            cells = report("census-month", [row(20, day=end, pt_on=days)], start=start, end=end)[0]
+            self.assertEqual(cells["เฉลี่ยนอน PT"], 1)

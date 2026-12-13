@@ -78,7 +78,7 @@ def summarize(entries, shifts, opening="night"):
     return counts
 
 
-def census_report(kind, entries, shifts, wards, start, end, channel="screen", calendar_days=None):
+def census_report(kind, entries, shifts, wards, start, end, channel="screen"):
     census = kind.startswith("census-")
     type_keys = TYPES[1:] if census else TYPES
     nursing_keys = [] if census else ["pt_nursing"]
@@ -91,7 +91,7 @@ def census_report(kind, entries, shifts, wards, start, end, channel="screen", ca
     if census:
         columns += ["ยกมา PT","ยกไป PT","ชม. RN","ชม. บุคลากร","ผู้ให้บริการ","LOS"]
     rows = []
-    census_days = calendar_days if calendar_days is not None else (end-start).days + 1
+    census_days = (end - start).days + 1
     def append(name, period, label, group, days=1, opening="night", per_shift=False, status="", occupancy_beds=None, bed_rows=None, ward_row=False):
         c = summarize(group, shifts, opening)
         pd = c["pt_days"]
@@ -107,11 +107,6 @@ def census_report(kind, entries, shifts, wards, start, end, channel="screen", ca
         else:
             ratio_beds = beds
         occupancy_base = beds if occupancy_beds is None else occupancy_beds
-        if kind == "census-month" and name == "รวมทุกหอที่เลือก":
-            # Source resets only the opening/ending accumulators before its group-2 loop.
-            group2 = [e for e in group if wards[e.ward_id].report_group == 2]
-            extra = summarize(group2, shifts)
-            c["first"], c["last"] = extra["first"], extra["last"]
         row = [name, period, label] + [c[k] for k in common] + [
             beds if uses_ward_snapshot else beds or None, avg, nb_average,
             rate(numerator * 100, occupancy_base),
@@ -169,13 +164,17 @@ def census_report(kind, entries, shifts, wards, start, end, channel="screen", ca
             append(name, str(start)[:7], "รวมเดือน", group, days)
     if census and entries:
         if kind == "census-month":
-            for number in (1,):
+            for number in (1, 2):
                 sub = [e for e in entries if wards[e.ward_id].report_group == number]
                 if sub:
-                    sub_beds = sum(group[-1].amount_bed or 0 for wid, group in by_ward.items() if group and wards[wid].report_group == number and wards[wid].legacy_code not in EXCLUDED_LEGACY_WARD_CODES)
-                    append(f"รวมหอกลุ่ม {number}", period, "รวม", sub, census_days, occupancy_beds=sub_beds)
-        beds = sum((items[-1].amount_bed or 0) for wid, items in by_ward.items()
-                   if items and wards[wid].legacy_code not in EXCLUDED_LEGACY_WARD_CODES)
+                    append(f"รวมหอกลุ่ม {number}", period, "รวม", sub, census_days)
+            # As in the PHP combined monthly row, occupancy uses group 1 beds;
+            # the bed column and discharge/bed metrics include both groups.
+            beds = sum(items[-1].amount_bed or 0 for wid, items in by_ward.items()
+                       if items and wards[wid].report_group == 1)
+        else:
+            beds = sum(items[-1].amount_bed or 0 for wid, items in by_ward.items()
+                       if items and wards[wid].legacy_code not in EXCLUDED_LEGACY_WARD_CODES)
         append("รวมทุกหอที่เลือก", period, "รวม", entries, census_days, occupancy_beds=beds)
     return table(columns, rows, {"เฉลี่ยนอน PT": 3} if kind == "monthly" else None)
 
@@ -341,9 +340,4 @@ async def build_report(db, kind, wards, selected, through, shift_id, status, cha
         return productivity_report(records, shifts, wards, start, channel)
     if kind == "specialty":
         return await specialty_report(db, records, shifts, wards, start, end)
-    legacy_days = None
-    if kind == "census-month" and start.replace(day=1) != end.replace(day=1):
-        # on_pt.php overwrites num_day in each iteration; the last BE-year month wins.
-        legacy_days = monthrange(end.year + 543, end.month)[1]
-    return census_report(kind, records, shifts, wards, start, end, channel, legacy_days)
-
+    return census_report(kind, records, shifts, wards, start, end, channel)
