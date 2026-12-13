@@ -98,6 +98,9 @@ def census_report(kind, entries, shifts, wards, start, end, channel="screen", ca
         avg = rate(pd, days)
         numerator = c["pt_closing"] if per_shift else avg
         beds = c["beds"] if bed_basis is None else bed_basis
+        if kind == "daily":
+            # Each row describes one ward. Preserve its actual bed snapshot.
+            beds = group[-1].amount_bed
         nb_average = rate(c["nb_days"], days)
         if kind == "census-month" and name == "รวมทุกหอที่เลือก":
             # Source resets only the opening/ending accumulators before its group-2 loop.
@@ -105,7 +108,8 @@ def census_report(kind, entries, shifts, wards, start, end, channel="screen", ca
             extra = summarize(group2, shifts)
             c["first"], c["last"] = extra["first"], extra["last"]
         row = [name, period, label] + [c[k] for k in common] + [
-            beds or None, avg, nb_average, rate(numerator * 100, beds if occupancy_beds is None else occupancy_beds),
+            beds if kind == "daily" else beds or None, avg, nb_average,
+            rate(numerator * 100, beds if occupancy_beds is None else occupancy_beds),
             rate(c["pt_paid"], beds), rate(beds * days - pd, c["pt_paid"]) if beds else None, status]
         if census:
             row.extend([c["first"], c["last"], (c["em_hn"] + c["em_rn"]) * 8, sum(c[k] for k in STAFF[:4]) * 8,
