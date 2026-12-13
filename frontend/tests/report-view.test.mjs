@@ -82,29 +82,48 @@ test("สรุปรายวันใช้คงเหลือเวรล�
   entries[1].amount_bed=null;assert.equal(dailyReportSummary(entries,wards,shifts,defaultReportFilters()).vacant,null);
   entries.push({...entries[0],shift_type_id:999});assert.equal(dailyReportSummary(entries,wards,shifts,defaultReportFilters()).available,false);
 });
-test("ลิงก์เจาะดูรายละเอียดแผลกดทับรายวันทำงานเฉพาะช่องตัวเลขรายเดือนของหอที่มีสิทธิ์", () => {
-  const wards = [
-    { id: "ward-10", name: "อายุรกรรมชาย", short_name: "อช", legacy_code: "10" },
-    { id: "ward-22", name: "สังเกตุอาการณ์", short_name: null, legacy_code: "22" },
-  ];
-  const valid = pressureDrilldownTarget("pressure", "11/2569", "อายุรกรรมชาย", 50, wards);
+test("ลิงก์รายละเอียดแผลกดทับใช้รหัสหอและสถานะบันทึกของเดือน", () => {
+  const ward = { id: "ward-10", name: "อายุรกรรมชาย", short_name: "อช" };
+  const otherWard = { ...ward, id: "ward-20", short_name: null };
+  const counts = { numerator: 0, denominator: 0 };
+  const valid = pressureDrilldownTarget("11/2569", ward.name, otherWard.id, counts);
   assert.deepEqual(valid, {
-    wardId: "ward-10",
+    wardId: "ward-20",
     wardName: "อายุรกรรมชาย",
     month: "2026-11",
-    href: "/reports?kind=pressure-detail&ward=ward-10&month=2026-11",
+    href: "/reports?kind=pressure-detail&ward=ward-20&month=2026-11",
   });
-  const zeroRate = pressureDrilldownTarget("pressure", "10/2569", "อายุรกรรมชาย", 0, wards);
-  assert.equal(zeroRate?.href, "/reports?kind=pressure-detail&ward=ward-10&month=2026-10");
-  assert.equal(pressureDrilldownTarget("pressure", "11/2569", "อายุรกรรมชาย", null, wards), null);
-  assert.equal(pressureDrilldownTarget("pressure", "รวมปี", "อายุรกรรมชาย", 46.15, wards), null);
-  assert.equal(pressureDrilldownTarget("pressure", "11/2569", "รวมทุกหอที่เลือก", 50, wards), null);
-  assert.equal(pressureDrilldownTarget("pressure", "11/2569", "หอที่ไม่มีสิทธิ์", 50, wards), null);
-  assert.equal(pressureDrilldownTarget("readmission", "11/2569", "อายุรกรรมชาย", 5, wards), null);
+  assert.equal(pressureDrilldownTarget("02/2571", ward.name, ward.id, { numerator: 0, denominator: 5 })?.month, "2028-02");
+  assert.equal(pressureDrilldownTarget("11/2569", ward.name, ward.id, null), null);
+  assert.equal(pressureDrilldownTarget("รวมปี", ward.name, ward.id, counts), null);
+  assert.equal(pressureDrilldownTarget("13/2569", ward.name, ward.id, counts), null);
+  assert.equal(pressureDrilldownTarget("11/2569", "รวมทุกหอที่เลือก", null, counts), null);
+  assert.deepEqual(wardDisplayMeta(ward.name, [ward]), { fullName: ward.name, shortName: ward.short_name });
+  assert.deepEqual(wardDisplayMeta("รวมทุกหอที่เลือก", [ward]), { fullName: "รวมทุกหอที่เลือก", shortName: null });
+});
 
-  assert.deepEqual(wardDisplayMeta("อายุรกรรมชาย", wards), { fullName: "อายุรกรรมชาย", shortName: "อช" });
-  assert.deepEqual(wardDisplayMeta("สังเกตุอาการณ์", wards), { fullName: "สังเกตุอาการณ์", shortName: null });
-  assert.deepEqual(wardDisplayMeta("รวมทุกหอที่เลือก", wards), { fullName: "รวมทุกหอที่เลือก", shortName: null });
+test("ตัวชี้วัดฐานศูนย์ยังแสดงรายงานและส่งออกค่าว่างได้", () => {
+  for (const kind of ["pressure", "readmission"]) {
+    const [title] = reportCatalog[kind];
+    const result = { kind, title, period: "ปีงบประมาณ 2571",
+      columns: ["หอผู้ป่วย", "10/2570", "11/2570"], rows: [["หอสมมติ", null, null]],
+      indicator_rows: [{ ward_id: "ward-10", counts: [{ numerator: 0, denominator: 0 }, null] }] };
+    assert.equal(reportHasData(result), true);
+    assert.equal(reportHasData({ ...result, indicator_rows: [{ ward_id: "ward-10", counts: [null, null] }] }), false);
+    assert.equal(displayedReportCell(null, "10/2570", kind), "—");
+    assert.match(spreadsheetXML(result), /<Data ss:Type="String">หอสมมติ<\/Data><\/Cell>(<Cell><Data ss:Type="String"><\/Data><\/Cell>){2}/);
+  }
+});
+
+test("Excel ส่งออกรายงานกลับมารักษาซ้ำด้วยร้อยละชนิดตัวเลข", () => {
+  const kind = "readmission";
+  const result = { kind, title: reportCatalog[kind][0], filters: { year: 2571 }, period: "ปีงบประมาณ 2571",
+    columns: ["หอผู้ป่วย", "10/2570", "11/2570", "รวมปี"], rows: [["หอสมมติ", null, 12.5, 5]] };
+  const xml = spreadsheetXML(result);
+  assert.match(reportFilename(result), /กลับมารักษาซ้ำ.*2571\.xml$/);
+  assert.match(xml, /กลับมารักษาซ้ำภายใน 28 วัน/);
+  assert.doesNotMatch(xml, /อัตราการครองเตียง/);
+  assert.deepEqual([...xml.matchAll(/ss:Type="Number">([^<]+)</g)].map(match => Number(match[1])), [12.5, 5]);
 });
 
 test("รายงานประจำวันรวมทุกตึก (daily-all) มีช่องลงนามและหมายเหตุท้ายตารางใน XML ส่วนรายงานอื่นไม่มี", () => {

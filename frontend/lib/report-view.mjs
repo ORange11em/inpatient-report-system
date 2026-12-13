@@ -24,6 +24,7 @@ export function reportHasData(result) {
   if (result.kind === "occupancy") return Boolean(result.occupancy?.wards.length);
   if (result.kind === "turnover" && result.rows.length < 2) return false;
   if (result.kind === "pressure-detail") return result.rows.length > 0;
+  if (result.indicator_rows) return result.indicator_rows.some(row => row.counts.some(cell => cell !== null));
   return result.rows.some(row => row.some(value => typeof value === "number" && Number.isFinite(value)));
 }
 export const cleanWardName = value => String(value ?? "").replace(/\s+/g, " ").trim();
@@ -39,31 +40,21 @@ export function wardDisplayMeta(rawName, wards = []) {
     shortName: shortCandidate && shortCandidate !== fullName ? shortCandidate : null,
   };
 }
-export function pressureDrilldownTarget(resultKind, column, rowWardName, value, wards = []) {
-  if (resultKind !== "pressure") return null;
-  if (typeof value !== "number" || !Number.isFinite(value)) return null;
-  const cleanedRowWard = cleanWardName(rowWardName);
-  if (!cleanedRowWard || cleanedRowWard.startsWith("รวม")) return null;
+export function pressureDrilldownTarget(column, wardName, wardId, counts) {
+  if (!wardId || !counts) return null;
   const fiscal = /^(\d{2})\/(\d{4})$/.exec(String(column ?? ""));
   if (!fiscal || Number(fiscal[2]) < 2400) return null;
   const month = String(Number(fiscal[2]) - 543).padStart(4, "0") + "-" + fiscal[1];
   if (!monthStartISO(month)) return null;
-  const matchedWard = Array.isArray(wards)
-    ? wards.find(w => w?.id && (w.name === rowWardName || cleanWardName(w.name) === cleanedRowWard))
-    : null;
-  if (!matchedWard) return null;
-  const params = new URLSearchParams({
-    kind: "pressure-detail",
-    ward: String(matchedWard.id),
-    month,
-  });
+  const params = new URLSearchParams({ kind: "pressure-detail", ward: wardId, month });
   return {
-    wardId: String(matchedWard.id),
-    wardName: cleanWardName(matchedWard.name),
+    wardId,
+    wardName: cleanWardName(wardName),
     month,
     href: "/reports?" + params.toString(),
   };
 }
+
 export const reportTimestamp = value => formatThaiDate(todayISO(value), { month: "long" }) + " " + formatThaiTime(value);
 export function defaultReportFilters(kind = "daily", now = todayISO()) {
   return { kind, date: now, month: now.slice(0, 7), through: now.slice(0, 7), year: fiscalYearForDate(now), status: "all", ward: "", shift: "" };

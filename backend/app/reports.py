@@ -16,6 +16,10 @@ ReportKind = Literal["daily", "daily-all", "monthly", "census-day", "census-mont
                      "productivity", "specialty", "skill-mix", "nursing-hours", "pressure", "pressure-detail", "readmission"]
 ReportChannel = Literal["screen", "print", "excel"]
 FISCAL = {"turnover", "los", "skill-mix", "nursing-hours", "pressure", "readmission"}
+INDICATOR_FIELDS = {
+    "pressure": ("stage2_4_cases", "at_risk_patient_days", 1000),
+    "readmission": ("readmit_count", "discharge_count", 100),
+}
 PAID = ("home", "move_b", "send", "dead", "non_voluntary")
 FLOWS = {"on": "คงพยาบาล", "in": "รับใหม่", "move": "รับย้าย", "home": "กลับบ้าน", "move_b": "ย้ายตึก",
          "send": "ส่งต่อ", "dead": "ตาย", "non_voluntary": "ไม่สมัครใจอยู่", "ad": "A&D Same day"}
@@ -179,13 +183,25 @@ def census_report(kind, entries, shifts, wards, start, end, channel="screen"):
     return table(columns, rows, {"เฉลี่ยนอน PT": 3} if kind == "monthly" else None)
 
 
+def indicator_counts(kind, records):
+    if not records:
+        return None
+    numerator, denominator, _ = INDICATOR_FIELDS[kind]
+    return {"numerator": sum(getattr(row, numerator) for row in records),
+            "denominator": sum(getattr(row, denominator) for row in records)}
+
+
+def indicator_rate(kind, counts):
+    if counts is None:
+        return None
+    return rate(counts["numerator"] * INDICATOR_FIELDS[kind][2], counts["denominator"])
+
+
 def fiscal_value(kind, records, shifts):
     if not records:
         return 0 if kind in {"skill-mix", "nursing-hours"} else None
-    if kind == "pressure":
-        return rate(sum(r.stage2_4_cases for r in records) * 1000, sum(r.at_risk_patient_days for r in records))
-    if kind == "readmission":
-        return rate(sum(r.readmit_count for r in records) * 100, sum(r.discharge_count for r in records))
+    if kind in INDICATOR_FIELDS:
+        return indicator_rate(kind, indicator_counts(kind, records))
     if kind == "turnover":
         # R06 uses the final filtered snapshot per ward, including a final NULL.
         # The caller may supply rows in import order instead of query order.
@@ -210,11 +226,20 @@ def fiscal_report(kind, records, shifts, wards, year):
     months = fiscal_year_months(year)
     previous = fiscal_year_months(year - 1)
     rows = []
-    def append(name, group):
+    indicator_rows = []
+
+    def append(name, group, ward_id=None):
         monthly = defaultdict(list)
         for r in group:
             d = r.reporting_month if kind == "readmission" else r.service_date
             monthly[d.year, d.month].append(r)
+        if kind in INDICATOR_FIELDS:
+            # A recorded zero denominator and a missing month share a null rate.
+            counts = [indicator_counts(kind, monthly[m]) for m in months]
+            counts.append(indicator_counts(kind, group))
+            indicator_rows.append({"ward_id": ward_id, "counts": counts})
+            rows.append([name, *(indicator_rate(kind, cell) for cell in counts)])
+            return
         values = [fiscal_value(kind, monthly[m], shifts) for m in months]
         if kind == "turnover":
             total = sum(php_round(v or 0) for v in values)
@@ -230,12 +255,15 @@ def fiscal_report(kind, records, shifts, wards, year):
     for r in records:
         by_ward[r.ward_id].append(r)
     for ward in wards.values():
-        append(ward.name, by_ward[ward.id])
+        append(ward.name, by_ward[ward.id], ward.id)
     append("รวมทุกหอที่เลือก", records)
     columns = ["หอผู้ป่วย", *[f"{m:02}/{y+543}" for y,m in months], "เฉลี่ยปี" if kind == "los" else "รวมปี"]
     if kind == "turnover":
         columns.extend(["รวมปีก่อน", "เฉลี่ยต่อเดือนปีก่อน"])
-    return table(columns, rows)
+    result = table(columns, rows)
+    if kind in INDICATOR_FIELDS:
+        result["indicator_rows"] = indicator_rows
+    return result
 
 
 def productivity_report(entries, shifts, wards, start, channel="screen"):

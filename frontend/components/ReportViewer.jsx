@@ -213,7 +213,7 @@ export function ReportViewer({ initialKind = "daily" }) {
           {["daily","daily-all"].includes(result.kind) && <DailyReportOverview summary={result.overview} error={result.overviewError} />}
           {result.channels && JSON.stringify(result.rows) !== JSON.stringify(result.channels.print.rows) && <p className="ui-field-hint">หน้าจอและเอกสารพิมพ์หรือส่งออกคงวิธีคำนวณของรายงานเดิมแยกตามช่องทาง ตัวเลขบางช่องจึงต่างกัน</p>}
           {result.kind !== "occupancy" && bedReportNotes[result.kind] && <p className="ui-field-hint">{bedReportNotes[result.kind]}</p>}
-          {result.kind === "pressure" && <p className="ui-field-hint">คลิกที่ตัวเลขรายเดือนของแต่ละหอผู้ป่วยเพื่อเปิดดูรายละเอียดแผลกดทับรายวันของเดือนนั้น</p>}
+          {result.kind === "pressure" && <p className="ui-field-hint">เลือกช่องรายเดือนที่มีลิงก์เพื่อดูรายละเอียดแผลกดทับรายวัน ขีดหมายถึงไม่มีอัตราที่คำนวณได้</p>}
           {result.kind==="occupancy" ? <OccupancyReport report={result.occupancy} wards={wards} /> : <ReportTable result={result} wards={wards} onDrillDown={handleDrillDown} />}
         </>}
         <p className="report-export-note ui-muted">ส่งออกเป็น Excel XML (.xml) เปิดด้วยโปรแกรม Excel ได้ ตัวเลขคงค่าจากรายงาน</p>

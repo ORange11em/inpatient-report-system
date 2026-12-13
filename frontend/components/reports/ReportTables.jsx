@@ -46,16 +46,16 @@ export function OccupancyReport({ report, wards = [] }) {
       <TableScroll label="อัตราการครองเตียง เลื่อนดูเดือนเพิ่มเติมได้"><table className="ui-table occupancy-table"><caption className="ui-sr-only">อัตราการครองเตียงรายหอและยอดรวมตามบริการ</caption><colgroup><col className="occupancy-ward-col" />{Array.from({ length: 15 }, (_, i) => <col key={i} />)}</colgroup><thead><tr><th scope="col">หอผู้ป่วย</th>{report.months.map(month => <th scope="col" key={month}>{formatThaiMonth(month, { short: true, shortYear: true })}</th>)}<th scope="col">เฉลี่ยปี (%)</th><th scope="col">เฉลี่ยปีก่อน (%)</th><th scope="col">ส่วนต่าง</th></tr></thead><tbody>{report.wards.map(ward => <tr key={ward.ward_id}>{cells(ward)}</tr>)}</tbody><tfoot><tr>{cells(total)}</tr></tfoot></table></TableScroll>}
   </div>;
 }
-function ReportCell({ value, column, kind, rowWardName, wards = [], onDrillDown }) {
+function ReportCell({ value, column, kind, rowWardName, wardId, counts, wards = [], onDrillDown }) {
   if (column === "หอผู้ป่วย") return <WardNameLabel name={value} wards={wards} />;
   if (column === "สถานะ" && ["ยืนยันแล้ว", "รอยืนยัน"].includes(value)) return <StatusBadge status={value === "ยืนยันแล้ว" ? "confirmed" : "unconfirmed"} />;
   const text = displayedReportCell(value, column, kind);
-  const drillTarget = pressureDrilldownTarget(kind, column, rowWardName, value, wards);
+  const drillTarget = kind === "pressure" && pressureDrilldownTarget(column, rowWardName, wardId, counts);
   if (drillTarget) {
     return <a
       href={drillTarget.href}
       className="report-drilldown-link"
-      title={`ดูรายละเอียดแผลกดทับรายวัน ${drillTarget.wardName} (${reportColumnLabel(column)})`}
+      aria-label={`ดูรายละเอียดแผลกดทับรายวัน ${drillTarget.wardName} (${reportColumnLabel(column)}) ${value == null ? "ไม่มีวันนอนเสี่ยง" : text}`}
       onClick={event => {
         if (!onDrillDown || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
         event.preventDefault();
@@ -63,13 +63,26 @@ function ReportCell({ value, column, kind, rowWardName, wards = [], onDrillDown 
       }}
     >{text}</a>;
   }
+  if (kind === "readmission" && counts) {
+    const label = `กลับมารักษาซ้ำ ${formatThaiNumber(counts.numerator)} ครั้ง · จำหน่ายเดือนก่อน ${formatThaiNumber(counts.denominator)} ราย`;
+    return <span title={label}>{text}</span>;
+  }
   return text;
 }
 export function ReportTable({ result, wards = [], onDrillDown }) {
   const mobile = useMobile(), [view, setView] = useState("cards");
   const records = result.rows.map((cells, id) => ({ id, ...Object.fromEntries(cells.map((v,i) => [String(i),v])) }));
   const last = records.at(-1), hasSummary = last && String(last["0"]).startsWith("รวม");
-  const columns = result.columns.map((column, i) => ({ key: String(i), label: reportColumnLabel(column), numeric: records.some(row => typeof row[String(i)] === "number"), render: (value, row) => <ReportCell {...{ value, column, wards, onDrillDown }} rowWardName={row?.["0"]} kind={result.kind} /> }));
+  const columns = result.columns.map((column, i) => ({
+    key: String(i),
+    label: reportColumnLabel(column),
+    numeric: records.some(row => typeof row[String(i)] === "number"),
+    render: (value, row) => {
+      const indicator = result.indicator_rows?.[row.id];
+      return <ReportCell {...{ value, column, wards, onDrillDown }} rowWardName={row["0"]}
+        kind={result.kind} wardId={indicator?.ward_id} counts={indicator?.counts[i - 1]} />;
+    },
+  }));
   return <div className="generic-report-table" style={{ "--report-column-count": result.columns.length }}>{mobile && <ViewToggle {...{ view, setView }} />}
     {mobile && view === "cards" ? <div className="ui-record-cards">{records.map(row => <article className="ui-record-card" key={row.id}><h3>{cleanWardName(row["0"])}</h3><dl>{columns.slice(1,3).map(c => <div key={c.key}><dt>{c.label}</dt><dd>{c.render(row[c.key], row)}</dd></div>)}</dl><details><summary className="ui-button ui-button--ghost">ดูข้อมูลครบทุกช่อง</summary><dl>{columns.slice(3).map(c => <div key={c.key}><dt>{c.label}</dt><dd>{c.render(row[c.key], row)}</dd></div>)}</dl></details></article>)}</div> :
       <DataTable label={result.title} columns={columns} rows={hasSummary ? records.slice(0,-1) : records} summary={hasSummary ? last : undefined} mobileCards={false} />}
