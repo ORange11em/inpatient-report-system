@@ -37,3 +37,7 @@
 ## Phase 6 · 13 ธันวาคม 2569
 
 45c5c51 เก็บ baseline · 272b96c R06 แยกลำดับ snapshot · faaf49a R07 ตรวจยอดดึกและอธิบายตัวหาร · 0216d14 R08 แก้การปัดและข้อมูลขาด · 434c1f8 เพิ่มการทดสอบ PHP สามช่องทางและหลักฐาน SQL · [สรุปงานและเกณฑ์ที่เหลือ](phases/PHASE-06-BED-STATISTICS.md)
+
+## Phase 7 · 13 ธันวาคม 2569
+
+[4aa0a8e](https://github.com/ORange11em/inpatient-report-system/commit/4aa0a8e12ffd8a37182c3f4223ade0ed0bb4ecc9) แก้สูตรจอ R09 รายวันและเดือน เพิ่ม unit และ HTTP tests แยกช่องทาง ตรวจค่าจอ PDF และ XML พร้อมบันทึก [หลักฐาน F33–F36](reports/R09.md) และ [ผล regression](phases/PHASE-07-PRODUCTIVITY.md) ส่งต่อ Phase 8

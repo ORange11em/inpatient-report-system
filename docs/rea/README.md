@@ -1,5 +1,7 @@
 # การวิเคราะห์ระบบรายงานผู้ป่วยใน
 
+[Phase 7 · R09 Productivity](phases/PHASE-07-PRODUCTIVITY.md) · [สูตร ผลเทียบ และข้อจำกัด](reports/R09.md) · [ส่งต่อ Phase 8](NEXT_TASK.md)
+
 [Phase 6 · ผลสถิติเตียง](phases/PHASE-06-BED-STATISTICS.md) · [ทะเบียนสูตร](bed-statistics/README.md) · [เทียบ 504 ช่อง](bed-statistics/CELL_COMPARISON.md) · [ส่งต่อ](NEXT_TASK.md)
 
 [Phase 5 · ผลรายงาน](phases/PHASE-05-DAILY-MONTHLY-REPORTS.md) · [แผนที่และผลเทียบ 15 เอกสาร](report-analysis/README.md) · [ผลรายเซลล์](report-analysis/CELL_COMPARISON.md)

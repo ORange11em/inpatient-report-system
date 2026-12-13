@@ -1,15 +1,15 @@
 # ความคืบหน้า
 
-## Phase 7 · R09 Productivity
+## Phase 7 · R09 Productivity เสร็จตามขอบเขตทดสอบ
 
 - Current Phase 7 · Current Report R09 · Current Branch `feature/rea-inpatient-migration`
-- Last Verified Commit ก่อนเริ่ม `dbe73fbb51c06da9298b50f64075b951e82c3b49` ตรง GitHub ตรวจประวัติ Phase 0–6 แล้ว ไม่พบงาน Phase 7 ค้าง
+- Last Verified Commit โค้ดและชุดทดสอบบน GitHub `4aa0a8e12ffd8a37182c3f4223ade0ed0bb4ecc9` ก่อนเริ่ม `dbe73fbb51c06da9298b50f64075b951e82c3b49` ตรง GitHub ตรวจประวัติ Phase 0–6 แล้ว ไม่พบงาน Phase 7 ค้าง
 - Completed Tasks ตรวจ F33–F36 และแยกสูตรจอรายวันกับรวมเดือน คงสูตรพิมพ์และ Excel ตามไฟล์ที่ปุ่มเรียกจริง
 - Modified Files `backend/app/reports.py`, `backend/tests/{test_inpatient_rules,test_productivity,run_phase7_productivity}.py` และเอกสารใน `docs/rea/`
 - Tests Passed ค่ารายงาน 96/96 จาก 278 HTTP, R09 12/12 คู่และ 58 HTTP, backend 66, UI 71, workflow 683, Phase 2–6, Webpack พร้อม Sarabun ในเครื่อง จอ PDF และ Excel XML ตรงอย่างละ 124/124 ช่องตามหลักฐานคนละประเภท
 - Tests Failed / Blocked Items build ปกติดึง Sarabun ไม่ได้และ PHP พิมพ์/Excel เดิมล้มบรรทัด 81 ตรวจได้เฉพาะนิพจน์หลังจุดนั้น
 - Remaining Issues ยังไม่มีเกณฑ์เปิดแถวรวมทุกหอ F36 คงข้อค้าง Phase 6 และสูตร R08 ชั่วคราว
-- Next Task บันทึกผลการตรวจและเตรียมส่งต่อ Phase 8 โดยยังไม่เริ่มงาน
+- [หลักฐานและผลทดสอบ](phases/PHASE-07-PRODUCTIVITY.md) · [ผลแยกช่องทาง](reports/R09.md) · Next Task [Phase 8 รอคำสั่ง](NEXT_TASK.md)
 
 ## ประวัติ Phase 6 · ตรวจ R06 ถึง R08-F18 แล้ว
 

@@ -9,7 +9,7 @@
 | 4 | สิทธิ์ session ยืนยัน ส่งกลับ และข่าว | [VERIFIED ตามกรณี](phases/PHASE-04-WORKFLOW.md) Build ปกติและปลายทางภายนอกมีข้อจำกัด |
 | 5 | รายวัน รายเดือนและคงพยาบาล R01–R05 | [VERIFIED ตามชุดอ้างอิง](phases/PHASE-05-DAILY-MONTHLY-REPORTS.md) Build ปกติ BLOCKED |
 | 6 | R06–R08 ฐานเตียง LOS และปีงบประมาณ | [ตรวจครบตามชุดทดสอบ](phases/PHASE-06-BED-STATISTICS.md) · BLOCKED ฐานรวมและยอดดึกที่ขาด · R08 ชั่วคราว |
-| 7 | R09 แยกน้ำหนักและช่องทาง | TODO |
+| 7 | R09 แยกน้ำหนักและช่องทาง | [VERIFIED ตามชุดทดสอบ](phases/PHASE-07-PRODUCTIVITY.md) F33–35 ตรงตามนิพจน์ · BLOCKED เอกสาร PHP เต็มและเกณฑ์เปิดแถวรวม F36 |
 | 8 | R10–R12 สาขา อัตรากำลังและชั่วโมง | TODO |
 | 9 | R13–R15 ตัวชี้วัด | TODO |
 | 10 | ตรวจเอกสารพิมพ์และ Excel จริง | TODO |

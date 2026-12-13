@@ -1,3 +1,16 @@
+# Phase 8 · R10–R12 รอคำสั่ง
+
+Phase 7 เสร็จตาม [ผลตรวจ R09](phases/PHASE-07-PRODUCTIVITY.md) ตรวจ remote ของโค้ดที่ `4aa0a8e` แล้ว ให้ fetch สาขา `feature/rea-inpatient-migration` และเทียบ SHA เอกสารล่าสุดกับ GitHub ก่อนทำงาน ห้ามเขียนทับการเปลี่ยนแปลงเดิม
+
+1. อ่าน AGENTS.md, codex/rea/README.md, MASTER_PROMPT.md ข้อ 2, 16, 21–25 และ [สถานะ](PROGRESS.md) [รายการตรวจ](MASTER_CHECKLIST.md) [คำตัดสิน](DECISIONS.md) [สูตร F37–40](FORMULA_CATALOG.md) [ข้อค้าง](KNOWN_ISSUES.md) เมื่อได้รับคำสั่งให้เริ่ม จึงตรวจทีละรายงาน
+2. [R10](reports/R10.md) เทียบ report_split_patient.php กับ report/split_patient_r.php ตรวจ 13 สาขาสามัญและพิเศษ แถวหลายหอ เวรบ่ายขาด และยอดปลายช่วง ตรวจกรณีเอกสารเดิมใช้แถวเดียวและลำดับแถวที่ต่างกันระหว่างฐานทดสอบ
+3. [R11](reports/R11.md) ตรวจ power_rate.php และ report/power_rate_r.php แยกบุคลากรที่นับและยกเว้น [R12](reports/R12.md) ตรวจ hour_per_sleep.php และ report/hour_per_sleep_r.php แยกชั่วโมงกับตัวหารวันนอน ตรวจไม่มีแถวเทียบฐานศูนย์ที่ PHP ให้ 0.00 แต่ใหม่อาจเป็น null
+4. เทียบ backend/app/reports.py, api.py, frontend/components/ReportViewer.jsx, components/reports/ReportTables.jsx และ lib/report-view.mjs แก้เฉพาะข้อที่มีหลักฐาน เพิ่ม tests และบันทึกผลแยกช่องทาง ห้ามขยายสิทธิ์ข้ามหอ
+5. รัน [คำสั่ง regression](phases/PHASE-07-PRODUCTIVITY.md#วิธีตรวจซ้ำ) และ run_report_parity บนฐานแยก คาด backend 66, UI 71, R09 ต่าง 0/12, Phase 7 HTTP 58, parity HTTP 278 และ 96/96 ค่า P1 เดิมตรวจ MED 5 และ 18, R11 60 และ R12 8.33 เก็บเกณฑ์ R09 และข้อค้าง R06–08 ไว้ Build ปกติใน Cloud ยังดึง Sarabun ไม่ได้
+
+<details>
+<summary>ประวัติการส่งต่อก่อนเริ่ม Phase 7</summary>
+
 # Phase 7 · R09 Productivity รอคำสั่ง
 
 1. ตรวจสถานะ Git และ SHA ปลายสาขา feature/rea-inpatient-migration หลัง fetch เทียบ ls-remote อ่าน AGENTS.md, codex/rea/MASTER_PROMPT.md ข้อ 15, [ผล Phase 6](phases/PHASE-06-BED-STATISTICS.md), [R09](reports/R09.md) และ [ข้อค้าง](KNOWN_ISSUES.md)
@@ -65,6 +78,8 @@
 4. รัน backend unittest และ frontend unit ตาม baseline คาด 38 และ 50 ผ่านบน revision เดิม รัน `../.inpatient-rea/venv/bin/python codex/rea/check_productivity.py` คาด exit 1 และ R09 ต่าง 4/12 เพราะสูตรยังไม่อยู่ในขอบเขต Phase 2
 
 ผลและวิธีทำซ้ำของ Phase 1 อยู่ใน [TEST_RESULTS](TEST_RESULTS.md) และ [Known issues](KNOWN_ISSUES.md)
+
+</details>
 
 </details>
 

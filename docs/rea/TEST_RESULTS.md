@@ -77,3 +77,7 @@ REA CLI `analyze-javascript-application --detail complete --json` วิเค�
 ## Phase 6 · 13 ธันวาคม 2569
 
 [วิธีทดสอบและขอบเขต](bed-statistics/TEST_RESULTS.md) · [การถดถอย](bed-statistics/REGRESSION_RESULTS.md) · [เทียบรายเซลล์](bed-statistics/CELL_COMPARISON.md) ผ่าน 62 backend, 71 UI, 81 HTTP Phase 6, 56 ชุดหน้าจอ ผลตรง 450/504 เซลล์ มีข้อจำกัดตามรายงาน
+
+## Phase 7 · R09
+
+[ผลก่อนและหลัง พร้อมคำสั่งตรวจซ้ำ](phases/PHASE-07-PRODUCTIVITY.md) · [ตารางรายวันและเดือน](reports/R09.md) ค่ารายงานรวมผ่าน 96/96 จากเดิม 92/96 ชุด HTTP R09 ผ่าน 58/58 ตัวเลขจอ PDF และ XML ผ่านอย่างละ 124/124 ตามหลักฐานที่ระบุ เฉพาะ PHP เดิมโหมดพิมพ์และ Excel หยุดก่อนแสดงตัวเลข
