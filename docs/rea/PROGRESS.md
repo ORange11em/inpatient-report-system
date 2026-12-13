@@ -1,6 +1,17 @@
 # ความคืบหน้า
 
-## Phase 8 · R10–R12 เสร็จตามขอบเขตทดสอบ
+## Phase 9 · R13–R15 เสร็จตามขอบเขตทดสอบ
+
+- Current Phase 9 · Current Reports R13, R14, R15 · Branch `feature/rea-inpatient-migration`
+- Last Verified Commit โค้ดและชุดทดสอบ `cedc500280f6f385538d57254d989786cc016c15` ก่อนเริ่ม `941583162c37351db3b8934cf8e7dc66dade5f1d`
+- Completed Tasks เทียบสูตร PHP 3 รายงาน แยกมีรายการฐานศูนย์จากเดือนว่าง คืนลิงก์ R13 ไป R14 ตามรหัสหอ ตรวจปฏิทินและไฟล์ Excel XML ของ R15
+- Modified Files `backend/app/reports.py`, `backend/tests/run_phase9_indicators.py`, `frontend/components/ReportViewer.jsx`, `frontend/components/reports/ReportTables.jsx`, `frontend/lib/report-view.mjs`, `frontend/tests/report-view.test.mjs` และเอกสาร REA
+- Tests Passed backend 66, UI 74, Phase 9 HTTP 83, รายงานเดิม 278 HTTP และ 96/96 ค่า, workflow 683, Phase 2–8, เบราว์เซอร์ R13–R15, Webpack 12/12
+- Tests Failed / Blocked Items Turbopack โหลด Sarabun ไม่ได้ เอกสาร R14 เดิมไม่มีปุ่มส่งออกเฉพาะ Excel R15 เดิมชี้ R08
+- Remaining Issues ตรวจเอกสารครบ 15 รายงานในเฟสถัดไป ผลต่าง 4/471 ช่องใน PHP ตามเกณฑ์ที่บันทึกไว้ ข้อค้างจาก Phase 6–8 อยู่ใน [KNOWN_ISSUES](KNOWN_ISSUES.md)
+- Next Task [Phase 10 รอคำสั่ง](NEXT_TASK.md) · [ผล Phase 9](phases/PHASE-09-INDICATORS.md)
+
+## ประวัติ Phase 8 · R10–R12 เสร็จตามขอบเขตทดสอบ
 
 - Current Phase 8 · Current Reports R10, R11, R12 · Branch `feature/rea-inpatient-migration`
 - Last Verified Commit โค้ดและชุดทดสอบ `ec75f98376212409621fb148f7a85c9113ff3625` ก่อนเริ่ม `7ee25167e80556719eb2e6b4ede12afe14f86a7c`

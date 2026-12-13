@@ -72,8 +72,8 @@
 | F38 คงเหลือในรายงานสาขา | report_split_patient.php:206–215,236–249,510–529; report/split_patient_r.php:92–105,387–405; data_all คู่กับหอ/วัน | C_PT/NB ของเวรสุดท้ายในเดือนเดียว และรวม C เวรบ่ายในช่วงหลายเดือน; ไม่มีการบวก A | คงเหลือ PT สองหอ 10+6=16 และ NB 3+1=4 หลังแยกคีย์ จากเดิม NB 6/64 ในแถวรวมตามประเภทห้อง |
 | F39 Skill mix | power_rate.php:120–143,159–182; report/power_rate_r.php:78–101,117–140; SUM data_all.em_hn/rn/tn/pn | (HN+RN)×100/(HN+RN+TN+PN); ไม่เอา AID; ปี/ทุกหอหารหลังรวม; ฐาน 0 เริ่ม 0.00 | (1+2)/5×100=60 ผ่าน HTTP ฐาน 0 ก่อนแก้เป็น null เมื่อมีแถว หลังแก้เป็น 0 ทั้งฐานศูนย์และไม่มีแถว |
 | F40 ชั่วโมงต่อวันนอน | hour_per_sleep.php:120–171,187–238; report/hour_per_sleep_r.php:78–129,145–196; SELECT SUM em_rn/tn/pn/aid และตัวนับ PT | (RN+TN+PN+AID)×7/PD_PT; ตัด HN; รวมปี/หอก่อนหาร; PHP ฐานศูนย์ 0.00 | 175/21=8.33 ผ่าน HTTP ฐาน 0 ก่อนแก้เป็น null เมื่อมีแถว หลังแก้เป็น 0 ทั้งฐานศูนย์และไม่มีแถว |
-| F41 แผลกดทับปีงบ | pressure_rate.php:115–176; report/pressure_rate_r.php:64–121; SUM pressure.do_pressure, risk_pressure | Σcases×1000/Σrisk-days เดือน หอ และปีรวมตามกลุ่มเดียวกัน; ฐาน 0 จอรายหอ 0.00 ใบพิมพ์ว่าง | 3/60×1000=50 จริง HTTP; ฐาน 0 ใหม่ null ตาม D08 |
-| F42 แผลกดทับรายละเอียด/ปฏิทิน | report/pressure_detail.php:45–119; query pressure ตามหอและวัน | case×1000/risk รายวัน; Σcase×1000/Σrisk รวมเดือน; เว้นอัตราฐาน 0 และรักษาช่องไม่มีแถว | 1/10=100,2/50=40 รวม 50 ไม่เฉลี่ยเป็น 70; HTTP 30+1 แถวและ leap 29+1; `reports.py:310–326` |
+| F41 แผลกดทับปีงบ | pressure_rate.php:115–176; report/pressure_rate_r.php:64–121; SUM pressure.do_pressure, risk_pressure | Σcases×1000/Σrisk-days เดือน หอ และปีรวมตามกลุ่มเดียวกัน; ฐาน 0 จอรายหอ 0.00 ใบพิมพ์ว่าง | 3/60×1000=50 จริง HTTP ฐานศูนย์ให้ null ตาม D08 เมื่อมีรายการยังเปิดรายละเอียดได้ |
+| F42 แผลกดทับรายละเอียด/ปฏิทิน | report/pressure_detail.php:45–119; query pressure ตามหอและวัน | case×1000/risk รายวัน; Σcase×1000/Σrisk รวมเดือน; เว้นอัตราฐาน 0 และรักษาช่องไม่มีแถว | 1/10=100,2/50=40 รวม 50 ไม่เฉลี่ยเป็น 70; HTTP 30+1 แถวและปีอธิกสุรทิน 29+1 เดือนว่างคงยอด null; `reports.py:310–326` |
 | F43 กลับมารักษาซ้ำ | readmit_rate.php:105–169; report/readmit_rate_r.php:56–117; readmit.month1,readmit_amount,discharge_amount | Σreadmit×100/Σdischarge; รวมเดือน/ปี/หอ จากตัวนับรวม; guard ฐานศูนย์ตามช่อง; Excel เดิมไป R08 | A 2/40=5% HTTP; สมมติรวม B 1/10 → 6%; ใหม่ใช้สูตร readmission ทุกช่องและคืน null เมื่อไม่มีฐาน |
 
 
@@ -108,3 +108,5 @@ MATCH 14/14 สูตรต่าง 0 แก้สูตร 0 ตรวจ [ก
 ## Phase 6 · 13 ธันวาคม 2569
 
 ขยายรหัส Phase 1 โดยคงประวัติไว้ F24–26 → [R06-F01–10](bed-statistics/BED_TURNOVER_FORMULAS.md) · F27–28 → [R07-F01–12](bed-statistics/LOS_FORMULAS.md) · F29–32 → [R08-F01–18](bed-statistics/OCCUPANCY_FORMULAS.md) สถานะล่าสุดและหลักฐานก่อนหลังอยู่ใน [ผลตรวจ 40 รหัส](phases/PHASE-06-BED-STATISTICS.md)
+
+ผลตรวจ Phase 9 สำหรับ F41–F43 และ F45–F46 ครอบคลุมปีงบ 2571 และวันอธิกสุรทิน R13/R15 API คืนตัวนับประกอบตามเดือนและยอดปี เพื่อแยกฐานศูนย์จากเดือนว่าง การปัดอัตรายังเป็นครึ่งขึ้นสองตำแหน่ง [ตารางเทียบ](phases/PHASE-09-INDICATORS.md)

@@ -11,7 +11,7 @@
 | 6 | R06–R08 ฐานเตียง LOS และปีงบประมาณ | [ตรวจครบตามชุดทดสอบ](phases/PHASE-06-BED-STATISTICS.md) · BLOCKED ฐานรวมและยอดดึกที่ขาด · R08 ชั่วคราว |
 | 7 | R09 แยกน้ำหนักและช่องทาง | [VERIFIED ตามชุดทดสอบ](phases/PHASE-07-PRODUCTIVITY.md) F33–35 ตรงตามนิพจน์ · BLOCKED เอกสาร PHP เต็มและเกณฑ์เปิดแถวรวม F36 |
 | 8 | R10–R12 สาขา อัตรากำลังและชั่วโมง | [VERIFIED ตามชุดทดสอบ](phases/PHASE-08-SPECIALTY-STAFFING.md) · R10 เอกสาร PHP ช่วงหลายเดือนพิเศษหยุดก่อนจบ |
-| 9 | R13–R15 ตัวชี้วัด | TODO |
+| 9 | R13–R15 ตัวชี้วัด | [VERIFIED ตามชุดทดสอบ](phases/PHASE-09-INDICATORS.md) · D08 · Excel R15 ใหม่ตรงชนิด |
 | 10 | ตรวจเอกสารพิมพ์และ Excel จริง | TODO |
 | 11 | ซ้อมนำเข้า กระทบยอด รันซ้ำและกู้คืน | TODO |
 | 12 | QA สิทธิ์และ regression | TODO |

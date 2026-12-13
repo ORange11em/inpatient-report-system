@@ -85,3 +85,7 @@ REA CLI `analyze-javascript-application --detail complete --json` วิเค�
 ## Phase 8 · R10–R12
 
 Phase 8 HTTP 62/62, ค่า PHP R11/R12 ตรง 1,404/1,404, เบราว์เซอร์/PDF/Excel XML ตรง API 366 ช่องต่อช่องทางของสามรายงาน ผลเดิม 278 HTTP และ 96/96 ค่ายังผ่าน [ผลทดสอบและคำสั่ง](phases/PHASE-08-SPECIALTY-STAFFING.md)
+
+## Phase 9 · ตัวชี้วัด
+
+PHP ตรง 467/471 ช่องและต่างโดยตั้งใจ 4 ช่อง Phase 9 HTTP 83/83 และชุดรายงานเดิม 278 HTTP กับ 96/96 ค่า ผ่านลิงก์ R13 → R14 และไฟล์ Excel R15 ที่ดาวน์โหลดจริง [ผลและคำสั่ง](phases/PHASE-09-INDICATORS.md)

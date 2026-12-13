@@ -1,3 +1,15 @@
+# Phase 10 · ตรวจ PDF และ Excel R01–R15 รอคำสั่ง
+
+Phase 9 เสร็จตามขอบเขตทดสอบ ตรวจ remote ของโค้ดที่ `cedc500` แล้ว ให้ fetch และเทียบ SHA ของ `feature/rea-inpatient-migration` กับ GitHub ก่อนเริ่ม อ่าน AGENTS.md, codex/rea/README.md, MASTER_PROMPT.md ข้อ 18, PROGRESS.md, MASTER_CHECKLIST.md และเอกสารรายงานเดิม [ผล Phase 9](phases/PHASE-09-INDICATORS.md)
+
+1. เมื่อได้รับคำสั่งให้เริ่ม ตรวจ PDF และ Excel XML จริงให้ครบ R01–R15 จากข้อมูลสมมติ ใช้ ReportViewer.jsx, components/reports/ReportTables.jsx, lib/report-view.mjs และ frontend/tests/browser/report-parity.cjs เป็นจุดเริ่ม
+2. เทียบหัวรายงาน โรงพยาบาล หอ ช่วงวันที่และปีงบ หัว/ลำดับคอลัมน์ ยอดรวม หน่วย ทศนิยม ภาษาไทย การแบ่งหน้า A4 และชนิด Number ใน Excel ทวนว่าศูนย์เป็นตัวเลขและ null เป็นช่องว่าง ระบุรายงานและช่องทางที่เทียบเอกสารเดิมไม่ได้
+3. รักษาเกณฑ์แยกช่องทาง R09 เอกสารเก่าของ R10 พิเศษช่วงหลายเดือนหยุดที่บรรทัด 566 R14 ไม่มีปุ่มส่งออกเฉพาะใน PHP และปุ่ม Excel เดิม R15 เปิด R08 เก็บความต่างตาม [KNOWN_ISSUES](KNOWN_ISSUES.md)
+4. รัน Regression คาด backend 66, UI 74, Phase 8 HTTP 62, Phase 9 HTTP 83 และชุดรายงาน 278 HTTP กับ 96 ค่า Build ปกติยังติด Sarabun ใช้ Webpack กับฟอนต์ในเครื่องสำหรับทดสอบได้
+
+<details>
+<summary>ประวัติการส่งต่อก่อนเริ่ม Phase 9</summary>
+
 # Phase 9 · R13–R15 รอคำสั่ง
 
 Phase 8 เสร็จตามขอบเขตทดสอบ ตรวจ remote ของโค้ดที่ `ec75f98` แล้ว ครั้งถัดไปให้ fetch และเทียบ SHA ของสาขา `feature/rea-inpatient-migration` กับ remote อ่าน AGENTS.md, codex/rea/README.md, MASTER_PROMPT.md ข้อ 17, PROGRESS.md, MASTER_CHECKLIST.md, DECISIONS.md และ FORMULA_CATALOG.md
@@ -89,6 +101,8 @@ Phase 7 เสร็จตาม [ผลตรวจ R09](phases/PHASE-07-PRODUC
 4. รัน backend unittest และ frontend unit ตาม baseline คาด 38 และ 50 ผ่านบน revision เดิม รัน `../.inpatient-rea/venv/bin/python codex/rea/check_productivity.py` คาด exit 1 และ R09 ต่าง 4/12 เพราะสูตรยังไม่อยู่ในขอบเขต Phase 2
 
 ผลและวิธีทำซ้ำของ Phase 1 อยู่ใน [TEST_RESULTS](TEST_RESULTS.md) และ [Known issues](KNOWN_ISSUES.md)
+
+</details>
 
 </details>
 

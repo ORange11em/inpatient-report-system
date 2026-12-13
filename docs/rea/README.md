@@ -1,5 +1,7 @@
 # การวิเคราะห์ระบบรายงานผู้ป่วยใน
 
+[Phase 9 · R13–R15 ตัวชี้วัด](phases/PHASE-09-INDICATORS.md) · [งานส่งต่อ Phase 10](NEXT_TASK.md)
+
 [Phase 8 · R10–R12 สาขาและอัตรากำลัง](phases/PHASE-08-SPECIALTY-STAFFING.md) · [งานส่งต่อ](NEXT_TASK.md)
 
 [Phase 7 · R09 Productivity](phases/PHASE-07-PRODUCTIVITY.md) · [สูตร ผลเทียบ และข้อจำกัด](reports/R09.md) · [ส่งต่อ Phase 8](NEXT_TASK.md)
