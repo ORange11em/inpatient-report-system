@@ -1,6 +1,6 @@
 # ความคืบหน้า
 
-## สถานะปัจจุบัน · Phase 2 เสร็จตามขอบเขตทดสอบ
+## ประวัติ · Phase 2 เสร็จตามขอบเขตทดสอบ
 
 | Subphase | Completed Tables / Fields | ผล / สิ่งที่เหลือ |
 |---|---|---|
@@ -36,3 +36,9 @@
 
 
 </details>
+
+## Phase 3 · 3.1–3.12 ตรวจระบบก่อนแก้
+
+สาขา feature/rea-inpatient-migration ตรวจ remote 402c81e แล้ว อ่าน Master Prompt, คู่มือ parity และ UI, ผล Phase 0–2, mapping และรายงาน ครอบคลุมสูตร PT/NB 14 รายการจากซอร์ส รอผลทดสอบข้ามชั้น ดู daily-entry/LEGACY_WORKFLOW.md, CURRENT_WORKFLOW.md และ DAILY_ENTRY_GAPS.md ก่อนแก้ E01–04
+
+REA 7.1.0 ผ่าน 7 ไฟล์ PHP CLI ผ่าน 13 นิพจน์และ 11 ข้อตรวจซอร์ส Backend 38 และ UI 50 ผ่าน workflow 683 ผ่าน รายงาน 276 คำขอ ค่าตรง 88/94 ขาด R01 สองข้อ R09 สี่ข้อ Build ปกติติด Google Fonts งานถัดไปทดสอบสูตรและจำลองการเขียนข้อมูลชนกัน
