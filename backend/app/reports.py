@@ -238,23 +238,36 @@ def fiscal_report(kind, records, shifts, wards, year):
 
 
 def productivity_report(entries, shifts, wards, start, channel="screen"):
-    def value(group, code):
-        c = summarize(group, shifts)
-        top = 12 if code in {"12", "13"} else 7.5
-        weights = (top, top, 5.5, 3.5, 1.5)
-        workload = sum(c[key] * weight for key, weight in zip(TYPES, weights)) / 3
-        return rate(workload * 100, 7 * sum(c[k] for k in STAFF)) or 0
+    """R09 uses three shifts even on incomplete days and seven hours per staff shift."""
+    def value(counts, weights):
+        hours = 7 * sum(counts[key] for key in STAFF)
+        if not hours:
+            return 0
+        workload = sum(counts[key] * weight for key, weight in zip(TYPES, weights))
+        return workload * 100 / (3 * hours)
+
     days = range(1, month_end(start).day + 1)
-    by_ward = defaultdict(list)
-    for e in entries:
-        by_ward[e.ward_id].append(e)
+    daily = defaultdict(Counter)
+    for entry in entries:
+        counts = daily[entry.ward_id, entry.service_date.day]
+        for key in TYPES + STAFF:
+            counts[key] += getattr(entry, key) or 0
+
     rows = []
-    for w in wards.values():
-        group = by_ward[w.id]
-        per_day = defaultdict(list)
-        for e in group:
-            per_day[e.service_date.day].append(e)
-        rows.append([w.name, *[value(per_day[d], w.legacy_code) for d in days], value(group, w.legacy_code)])
+    for ward in wards.values():
+        # Only the screen's monthly formula includes ward 28 in the exception.
+        special = ward.legacy_code in {"12", "13"} or (channel == "screen" and ward.legacy_code == "28")
+        top = 12 if special else 7.5
+        monthly_weights = (top, top, 5.5, 3.5, 1.5)
+        daily_weights = (12, 7.5, 5.5, 3.5, 1.5) if channel == "screen" else monthly_weights
+        month = Counter()
+        row = [ward.name]
+        for day in days:
+            counts = daily[ward.id, day]
+            month.update(counts)
+            row.append(value(counts, daily_weights))
+        row.append(value(month, monthly_weights))
+        rows.append(row)
     return table(["หอผู้ป่วย", *map(str, days), "รวมเดือน (%)"], rows)
 
 
