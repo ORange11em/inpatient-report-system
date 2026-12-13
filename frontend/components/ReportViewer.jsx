@@ -59,14 +59,14 @@ export function ReportViewer({ initialKind = "daily" }) {
     let active = true; setCatalogState("loading"); setCatalogError("");
     Promise.all([apiRequest("/wards"), apiRequest("/shifts")]).then(([w,s]) => {
       if (!active) return;
-      setWards(w); setShifts(s); setFilters(old => ({ ...old, shift: String(s[0]?.id ?? "") })); setCatalogState("ready");
+      setWards(w); setShifts(s); setFilters(old => ({ ...old, shift: String(s[0]?.id ?? "all") })); setCatalogState("ready");
     }).catch(problem => { if (active) { setCatalogError(friendlyError(problem)); setCatalogState("error"); } });
     return () => { active = false; requestId.current++; };
   }, [catalogRetry]);
   useEffect(() => {
     if (!user || catalogState !== "ready") return;
     function applyUrlParams() {
-      const params = new URLSearchParams(window.location.search), next = { ...defaultReportFilters(initialKind), shift: String(shifts[0]?.id ?? "") };
+      const params = new URLSearchParams(window.location.search), next = { ...defaultReportFilters(initialKind), shift: String(shifts[0]?.id ?? "all") };
       const kind = params.get("kind");
       if (reportCatalog[kind] && (user.is_admin || !kind.startsWith("census-"))) next.kind = kind;
       const linkedDate = params.get("date");
@@ -77,7 +77,7 @@ export function ReportViewer({ initialKind = "daily" }) {
       if (Number.isInteger(year) && year >= 2543 && year <= 3543) next.year = year;
       if (Object.hasOwn(statusLabels, params.get("status"))) next.status = params.get("status");
       if (wards.some(w => w.id === params.get("ward"))) next.ward = params.get("ward");
-      if (shifts.some(s => String(s.id) === params.get("shift"))) next.shift = params.get("shift");
+      if (params.get("shift") === "all" || shifts.some(s => String(s.id) === params.get("shift"))) next.shift = params.get("shift");
       setFilters(next); search(next);
     }
     if (!initialized.current) {
@@ -107,7 +107,7 @@ export function ReportViewer({ initialKind = "daily" }) {
   }
   function reset() {
     requestId.current++;
-    setFilters({ ...defaultReportFilters(filters.kind), shift: String(shifts[0]?.id ?? "") });
+    setFilters({ ...defaultReportFilters(filters.kind), shift: String(shifts[0]?.id ?? "all") });
     setResult(null); setError(""); setExportError(""); setExportNotice(""); setBusy(false);
   }
   function removeFilterChip(patch) {
@@ -135,7 +135,7 @@ export function ReportViewer({ initialKind = "daily" }) {
       const selected = mode === "day" ? date : mode === "year" ? String(year-543) + "-09-30" : month + "-01";
       const params = new URLSearchParams({ selected, status });
       if (ward) params.set("ward_id", ward);
-      if (kind === "daily-all") params.set("shift_type_id", shift);
+      if (kind === "daily-all" && shift !== "all") params.set("shift_type_id", shift);
       if (mode === "range") params.set("through", through + "-01");
       const response = kind === "occupancy" ? await apiRequest("/reports/occupancy?" +
         new URLSearchParams({ fiscal_year_end: String(year - 543), status })) :
@@ -153,7 +153,7 @@ export function ReportViewer({ initialKind = "daily" }) {
       if (["daily", "daily-all"].includes(kind)) {
         const dailyParams = new URLSearchParams({ service_date: date });
         if (ward) dailyParams.set("ward_id", ward);
-        if (kind === "daily-all") dailyParams.set("shift_type_id", shift);
+        if (kind === "daily-all" && shift !== "all") dailyParams.set("shift_type_id", shift);
         try {
           const daily = await apiRequest("/reports/daily?" + dailyParams);
           overview = dailyReportSummary(daily.entries, wards, shifts, chosen);
@@ -199,7 +199,7 @@ export function ReportViewer({ initialKind = "daily" }) {
         {mode === "range" && <ThaiMonthPicker label="ถึงเดือน" value={filters.through} onChange={value=>change("through",value)} disabled={busy} error={filters.through<filters.month?"เดือนสิ้นสุดต้องไม่อยู่ก่อนเดือนเริ่มต้น":undefined} required />}
         {mode === "year" && <Select label="ปีงบประมาณ" value={Number(filters.year)} options={fiscalYearOptions} onChange={e=>change("year",Number(e.target.value))} disabled={busy} required />}
         {filters.kind !== "occupancy" && <Select label="หอผู้ป่วยในรายงาน" value={filters.ward} options={[{ value:"",label:"ทุกหอที่มีสิทธิ์" },...wards.map(w=>({ value:w.id,label:w.name }))]} disabled={busy} onChange={e=>change("ward",e.target.value)} />}
-        {filters.kind === "daily-all" && <Select label="เวรในรายงาน" required value={filters.shift} options={shifts.map(s=>({ value:s.id,label:s.display_name }))} disabled={busy} onChange={e=>change("shift",e.target.value)} />}
+        {filters.kind === "daily-all" && <Select label="เวรในรายงาน" required value={filters.shift} options={[{ value:"all", label:"ทุกเวร" }, ...shifts.map(s=>({ value:s.id,label:s.display_name }))]} disabled={busy} onChange={e=>change("shift",e.target.value)} />}
         {!hiddenStatusKinds.includes(filters.kind) && <Select label="สถานะข้อมูล" value={filters.status} options={Object.entries(statusLabels).map(([value,label])=>({ value,label }))} disabled={busy} onChange={e=>change("status",e.target.value)} />}
       </FilterBar>}
     </Card>

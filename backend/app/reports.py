@@ -120,14 +120,17 @@ def census_report(kind, entries, shifts, wards, start, end, channel="screen", ca
     for e in entries:
         by_ward[e.ward_id].append(e)
     if kind == "daily-all":
-        for wid, group in by_ward.items():
-            for e in group:
-                c = summarize([e], shifts, "all")
-                rows.append([wards[wid].name, shifts[e.shift_type_id].display_name, c["pt_on"], c["nb_on"],
-                             c["pt_received"], c["nb_received"], c["pt_paid"], c["nb_paid"], c["pt_on"]+c["pt_received"],
-                             *[c[k] for k in TYPES], c["pt_closing"], c["nb_closing"], *[c[k] for k in STAFF]])
+        fields = ["pt_on", "nb_on", "pt_received", "nb_received", "pt_paid", "nb_paid",
+                  "pt_nursing", *TYPES, "pt_closing", "nb_closing", *STAFF]
+        for wid, ward in wards.items():
+            for entry in by_ward[wid]:
+                counts = summarize([entry], shifts, "all")
+                rows.append([ward.name, shifts[entry.shift_type_id].display_name,
+                             *[counts[key] for key in fields]])
         if rows:
-            rows.append(["รวมทุกหอที่เลือก", "รวม", *[sum(row[i] for row in rows) for i in range(2, len(rows[0]))]])
+            # Opening is a stock. The earliest included shift contributes once per ward.
+            counts = summarize(entries, shifts, "first")
+            rows.append(["รวมทุกหอที่เลือก", "รวม", *[counts[key] for key in fields]])
         # report_day_all.php includes this column but never calculates a value.
         for row in rows:
             row.append(None)

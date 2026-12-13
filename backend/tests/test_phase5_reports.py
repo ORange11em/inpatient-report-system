@@ -54,3 +54,19 @@ class PhaseFiveReports(TestCase):
                 self.assertIsNone(total["ครองเตียง (%)"])
                 self.assertIsNone(total["จำหน่ายต่อเตียง"])
                 self.assertIsNone(total["ช่วงเตียงว่าง"])
+
+    def test_r02_totals_use_one_opening_per_ward(self):
+        entries = [
+            row(20, pt_on=20, pt_in=5, nb_on=8, em_rn=4),
+            row(20, "b", pt_on=10, pt_home=3, nb_on=1, em_rn=2),
+            row(30, pt_on=25, pt_home=2, nb_on=8, nb_send=2, em_rn=3),
+        ]
+        for channel in ("screen", "print", "excel"):
+            result = report("daily-all", entries, channel)
+            total = result[-1]
+            self.assertEqual(len(result), 4)
+            self.assertEqual([total[key] for key in ("คงพยาบาล PT", "คงพยาบาล NB", "รวมรับ PT",
+                                                     "รวมจำหน่าย PT", "คงเหลือ PT", "คงเหลือ NB", "RN")],
+                             [30, 9, 5, 5, 30, 7, 9])
+            self.assertIsNone(total["Productivity (%)"])
+        self.assertEqual(report("daily-all", entries[:2])[-1]["คงเหลือ PT"], 32)

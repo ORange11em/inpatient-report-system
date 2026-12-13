@@ -148,9 +148,11 @@ export function printColumnGroups(result) {
 }
 /** Display-only summary; stocks are never summed across shifts. */
 export function dailyReportSummary(entries, wards, shifts, filters) {
-  const expected = filters.kind === "daily-all" ? shifts.filter(s => String(s.id) === filters.shift) : shifts.filter(s => s.is_active);
+  const oneShift = filters.kind === "daily-all" && filters.shift && filters.shift !== "all";
+  const supported = shifts.filter(s => [1, 2, 3].includes(s.legacy_shift_id));
+  const expected = supported.filter(s => oneShift ? String(s.id) === filters.shift : s.is_active);
   const selectedWards = wards.filter(w => !filters.ward || w.id === filters.ward);
-  const scopedEntries = entries.filter(e => selectedWards.some(w => w.id === e.ward_id) && (filters.status === "all" || e.status === filters.status) && (filters.kind !== "daily-all" || String(e.shift_type_id) === filters.shift));
+  const scopedEntries = entries.filter(e => selectedWards.some(w => w.id === e.ward_id) && (filters.status === "all" || e.status === filters.status) && (!oneShift || String(e.shift_type_id) === filters.shift));
   const selectedEntries = scopedEntries.filter(e => [1,2,3].includes(shifts.find(s => s.id === e.shift_type_id)?.legacy_shift_id));
   const snapshots = selectedWards.map(ward => dailySnapshot(selectedEntries.filter(e => e.ward_id === ward.id), shifts)).filter(Boolean);
   const complete = expected.length ? selectedWards.filter(w => expected.every(s => selectedEntries.some(e => e.ward_id === w.id && e.shift_type_id === s.id))) : [];

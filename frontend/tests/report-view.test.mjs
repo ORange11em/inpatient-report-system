@@ -121,3 +121,15 @@ test("รายงานประจำวันรวมทุกตึก (dai
   assert.doesNotMatch(dailyXml, /พยาบาลเวรตรวจการ/);
   assert.doesNotMatch(dailyXml, /หากไม่มีรายชื่อตึก แสดงว่าในวันดังกล่าว ตึกยังไม่มีการบันทึกข้อมูล/);
 });
+
+test("รายงานทุกตึกเปิดทุกเวรได้และไม่นับเวรนอกแค็ตตาล็อกในความครบถ้วน", () => {
+  const wards = [{ id: "a" }];
+  const shifts = [{ id: 20, legacy_shift_id: 1, is_active: true },
+    { id: 10, legacy_shift_id: 3, is_active: true }, { id: 5, legacy_shift_id: 8, is_active: true }];
+  const entries = [{ ward_id: "a", shift_type_id: 20, amount_bed: 20, pt_on: 12, pt_in: 4 },
+    { ward_id: "a", shift_type_id: 10, amount_bed: 30, pt_on: 16, pt_in: 1 }];
+  const result = dailyReportSummary(entries, wards, shifts, { kind: "daily-all", shift: "all", status: "all" });
+  assert.equal(result.received, 5);
+  assert.equal(result.closing, 17);
+  assert.equal(result.complete.length, 1);
+});
