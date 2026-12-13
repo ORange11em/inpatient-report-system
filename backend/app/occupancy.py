@@ -11,7 +11,8 @@ from __future__ import annotations
 
 from calendar import monthrange
 from collections import defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from decimal import Decimal, ROUND_HALF_UP
 from datetime import date
 from typing import Sequence
 from uuid import UUID
@@ -23,7 +24,8 @@ FORMULA_NOTE = (
     "ยอดตั้งต้นใช้ on_pt ของเวรที่ตั้งค่า legacy_shift_id=1, รวมรับใหม่/รับย้ายและรายการจำหน่ายจากทุกเวร, "
     "คงเหลือ = ตั้งต้น + รับใหม่ + รับย้าย − (กลับบ้าน + ย้ายตึก + ส่งต่อ + เสียชีวิต + ไม่สมัครใจอยู่), "
     "patient_day = คงเหลือ + ad, เฉลี่ยต่อวัน = patient_day ÷ จำนวนวันเดือน, "
-    "อัตราครองเตียง = เฉลี่ยต่อวัน × 100 ÷ จำนวนเตียง (ใช้ค่าจากรายการสุดท้ายของเดือน เรียงตามวันที่และลำดับเวร), "
+    "อัตราครองเตียง = เฉลี่ยต่อวัน × 100 ÷ จำนวนเตียง (ใช้ค่าจากรายการสุดท้ายของเดือน เรียงตามวันที่และรหัสเวรเดิม), "
+    "แถวรวมใช้เตียงท้ายเดือนแต่ละหอที่ตรงสถานะ ยกเว้นฐานเตียงรหัส 12, 13, 16 อาจต่างจาก SQL เดิมเมื่อเตียงเปลี่ยน, "
     "แสดงเฉพาะเดือนที่บันทึกครบทุกเวรของทุกวัน และเฉลี่ยปีงบประมาณหารด้วยจำนวนเดือนที่มีข้อมูล"
 )
 
@@ -128,6 +130,23 @@ def _month_key(year: int, month: int) -> tuple[int, int]:
     return (year, month)
 
 
+def _rate(patient_days: int, days: int, beds: int | None) -> Decimal | None:
+    if not beds:
+        return None
+    return Decimal(patient_days * 100) / (days * beds)
+
+
+def _display_rate(value: Decimal | None) -> float | None:
+    if value is None:
+        return None
+    return float(value.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
+
+
+def _order(row: EntryRow) -> tuple[date, int, int]:
+    # The API maps legacy_shift_id into EntryRow.display_order.
+    return row.service_date, row.display_order, row.shift_id
+
+
 def compute_month(
     rows: Sequence[EntryRow],
     year: int,
@@ -157,9 +176,8 @@ def compute_month(
 
     # Legacy behaviour: the loop overwrites amount_bed on every row, so the
     # value of the last row (ordered by date then shift) wins.
-    ordered = sorted(rows, key=lambda row: (row.service_date, row.display_order, row.shift_id))
-    amount_bed = ordered[-1].amount_bed if ordered else None
-    bed_rate = round(patient_day * 100 / (num_day * amount_bed), 2) if amount_bed else None
+    amount_bed = max(rows, key=_order).amount_bed if rows else None
+    bed_rate = _display_rate(_rate(patient_day, num_day, amount_bed))
 
     return MonthResult(
         year=year,
@@ -190,13 +208,15 @@ def compute_year_summary(months: Sequence[MonthResult]) -> YearSummary:
     sum_record = sum(month.num_record for month in months)
     sum_all_record = sum(month.num_all_record for month in months)
     # The PHP report gates display separately and averages unrounded monthly rates.
-    total_bed_rate = sum(m.patient_day * 100 / (m.num_day * m.amount_bed) for m in months if m.amount_bed)
-    average = round(total_bed_rate / num_month, 2) if num_month else None
+    rates = [_rate(m.patient_day, m.num_day, m.amount_bed) for m in months if m.num_record]
+    valid = [rate for rate in rates if rate is not None]
+    # Preserve the legacy month count, but never convert an absent basis to 0%.
+    average = _display_rate(sum(valid) / num_month) if valid else None
     return YearSummary(
         num_month=num_month,
         sum_record=sum_record,
         sum_all_record=sum_all_record,
-        complete=sum_record == sum_all_record,
+        complete=sum_all_record > 0 and sum_record == sum_all_record,
         average=average,
     )
 
@@ -228,59 +248,29 @@ def compute_total_series(
     """Combined row: numerator counts every ward; the bed denominator sums the
     per-ward month bed value for wards whose legacy code is not excluded.
     """
-    ward_rows: dict[UUID, list[EntryRow]] = defaultdict(list)
+    grouped: dict[tuple[int, int], list[EntryRow]] = defaultdict(list)
     for row in rows:
-        ward_rows[row.ward_id].append(row)
+        grouped[row.service_date.year, row.service_date.month].append(row)
 
     results: list[MonthResult] = []
     for year, month in months:
-        month_rows = [
-            row for row in rows
-            if _month_key(row.service_date.year, row.service_date.month) == (year, month)
-        ]
+        month_rows = grouped[year, month]
         base = compute_month(month_rows, year, month, night_shift_ids, shift_count)
-
-        total_bed = 0
-        for ward_rows_for_id in ward_rows.values():
-            ward_month_rows = [
-                row for row in ward_rows_for_id
-                if _month_key(row.service_date.year, row.service_date.month) == (year, month)
-            ]
-            if not ward_month_rows:
+        latest: dict[UUID, EntryRow] = {}
+        for row in month_rows:
+            if row.legacy_ward_code in excluded_legacy_codes:
                 continue
-            if ward_month_rows[0].legacy_ward_code in excluded_legacy_codes:
-                continue
-            ordered = sorted(
-                ward_month_rows,
-                key=lambda row: (row.service_date, row.display_order, row.shift_id),
-            )
-            bed = ordered[-1].amount_bed
-            if bed:
-                total_bed += bed
+            if row.ward_id not in latest or _order(row) > _order(latest[row.ward_id]):
+                latest[row.ward_id] = row
 
-        num_all_record = base.num_day * shift_count * ward_count
-        results.append(
-            MonthResult(
-                year=year,
-                month=month,
-                num_day=base.num_day,
-                num_record=base.num_record,
-                num_all_record=num_all_record,
-                complete=base.num_record == num_all_record,
-                on_pt=base.on_pt,
-                in_pt=base.in_pt,
-                move_pt=base.move_pt,
-                home_pt=base.home_pt,
-                move_b_pt=base.move_b_pt,
-                send_pt=base.send_pt,
-                dead_pt=base.dead_pt,
-                non_voluntary_pt=base.non_voluntary_pt,
-                ad_pt=base.ad_pt,
-                result_pt=base.result_pt,
-                patient_day=base.patient_day,
-                avg_sleep=base.avg_sleep,
-                amount_bed=total_bed or None,
-                bed_rate=round(base.patient_day * 100 / (base.num_day * total_bed), 2) if total_bed else None,
-            )
-        )
+        beds = [r.amount_bed for r in latest.values() if r.amount_bed is not None]
+        total_bed = sum(beds) if beds else None
+        expected = base.num_day * shift_count * ward_count
+        results.append(replace(
+            base,
+            num_all_record=expected,
+            complete=expected > 0 and base.num_record == expected,
+            amount_bed=total_bed,
+            bed_rate=_display_rate(_rate(base.patient_day, base.num_day, total_bed)),
+        ))
     return results, compute_year_summary(results)

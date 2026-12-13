@@ -81,6 +81,7 @@
   .report-print-panel:first-child { break-before: auto; }
   .report-print-only table { width: 100%; min-width: 0; border-collapse: collapse; table-layout: fixed; font-size: var(--report-print-text); }
   .report-print-ward-col { width: 15%; }
+  .report-print-annual-col { width: 7.5%; }
   .report-print-only th, .report-print-only td { border: var(--border-width) solid var(--color-control-border); padding: var(--space-1); font-size: inherit; overflow-wrap: anywhere; line-height: var(--leading-body); text-align: right; vertical-align: middle; font-variant-numeric: tabular-nums; }
   .report-print-only tr > :first-child { text-align: left; }
   .report-print-only thead { display: table-header-group; }

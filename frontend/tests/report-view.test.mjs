@@ -168,3 +168,18 @@ test("R07 คงค่า LOS ศูนย์ แยกเดือนที่�
   assert.match(xml, /เวรดึกวันที่ 1/);
   assert.match(xml, /ss:Type="Number">0<.*ss:Type="String"><\/Data>.*ss:Type="Number">1\.4</);
 });
+
+test("R08 ร้อยละไม่คูณซ้ำและ XML คงชนิดจำนวนเวรที่ขาด", () => {
+  const ward = {name:"ก", months:[
+    {complete:true,bed_rate:75}, {complete:true,bed_rate:110},
+    {complete:false,num_record:89,num_all_record:90,bed_rate:99.99}],
+    fiscal_year:{complete:true,average:0}, previous_fiscal_year:{complete:true,average:null}};
+  const result = occupancyTable({months:["2026-10","2026-11","2026-12"],wards:[ward],total:ward});
+  assert.equal(displayedReportCell(result.rows[0][1], "10/2569", "occupancy"), "75.00");
+  const xml = spreadsheetXML({...result,kind:"occupancy",title:"ครองเตียง",period:"2570",scope:"ก",statusText:"ทั้งหมด"});
+  assert.match(xml, /ss:Type="Number">110</);
+  assert.match(xml, /ss:Type="String">89\/90 เวร</);
+  assert.doesNotMatch(xml, /99\.99|7500/);
+  assert.match(xml, /สูตรชั่วคราว/);
+  assert.equal(occupancyDelta(ward.fiscal_year, ward.previous_fiscal_year), null);
+});

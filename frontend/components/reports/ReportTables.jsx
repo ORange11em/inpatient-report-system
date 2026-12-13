@@ -15,7 +15,7 @@ export function OccupancyCell({ item, annual = false }) {
   const value = annual ? item?.average : item?.bed_rate;
   if (item?.complete) return <span className="occupancy-complete"><Icon name={value == null ? "info" : "check"} /><span>{value == null ? "—" : formatThaiNumber(value, { digits: 2 }) + "%"}</span></span>;
   const { recorded, expected } = occupancyRecords(item);
-  const text = "บันทึกแล้ว " + formatThaiNumber(recorded) + " จาก " + formatThaiNumber(expected) + " เวร";
+  const text = "บันทึกแล้ว " + formatThaiNumber(recorded) + " จาก " + formatThaiNumber(expected) + " เวร ยังขาด " + formatThaiNumber(Math.max(0, expected - recorded)) + " เวร";
   return <span className="occupancy-incomplete"><InfoPopover label={text} trigger={<span><span>{recorded}/{expected}</span><progress value={recorded} max={expected || 1} aria-label={text} /></span>}>{text} ยังไม่แสดงร้อยละจนกว่าข้อมูลจะครบ</InfoPopover></span>;
 }
 function Delta({ current, previous }) {
@@ -40,7 +40,7 @@ export function OccupancyReport({ report, wards = [] }) {
   const mobile = useMobile(), [view, setView] = useState("cards");
   const total = { ...report.total, ward_id: "total", name: "รวมทุกหอที่มีสิทธิ์" };
   const cells = ward => <><th scope="row"><WardNameLabel name={ward.name} wards={wards} /></th>{ward.months.map(month => <td key={month.month}><OccupancyCell item={month} /></td>)}<td><OccupancyCell item={ward.fiscal_year} annual /></td><td><OccupancyCell item={ward.previous_fiscal_year} annual /></td><td><Delta current={ward.fiscal_year} previous={ward.previous_fiscal_year} /></td></>;
-  return <div className="occupancy-report"><InfoCallout tone="warning" title="สูตรรายเดือนชั่วคราว">สูตรและฐานจำนวนเตียงอยู่ระหว่างการยืนยัน ตัวเลขใช้วิธีคำนวณเดียวกับรายงานเดิม</InfoCallout><CompletenessLegend />
+  return <div className="occupancy-report"><InfoCallout tone="warning" title="สูตรรายเดือนชั่วคราว">{bedReportNotes.occupancy} ผลรวมอาจต่างจากรายงานเดิมเมื่อจำนวนเตียงเปลี่ยน</InfoCallout><CompletenessLegend />
     {mobile && <ViewToggle {...{ view, setView }} />}
     {mobile && view === "cards" ? <div className="ui-record-cards">{report.wards.map(ward => <OccupancyWardCard ward={ward} key={ward.ward_id} />)}<OccupancyWardCard ward={total} /></div> :
       <TableScroll label="อัตราการครองเตียง เลื่อนดูเดือนเพิ่มเติมได้"><table className="ui-table occupancy-table"><caption className="ui-sr-only">อัตราการครองเตียงรายหอและยอดรวมตามบริการ</caption><colgroup><col className="occupancy-ward-col" />{Array.from({ length: 15 }, (_, i) => <col key={i} />)}</colgroup><thead><tr><th scope="col">หอผู้ป่วย</th>{report.months.map(month => <th scope="col" key={month}>{formatThaiMonth(month, { short: true, shortYear: true })}</th>)}<th scope="col">เฉลี่ยปี (%)</th><th scope="col">เฉลี่ยปีก่อน (%)</th><th scope="col">ส่วนต่าง</th></tr></thead><tbody>{report.wards.map(ward => <tr key={ward.ward_id}>{cells(ward)}</tr>)}</tbody><tfoot><tr>{cells(total)}</tr></tfoot></table></TableScroll>}
@@ -85,7 +85,7 @@ export function DailyReportOverview({ summary, error }) {
   </div>;
 }
 export function PrintHeader({ result, username, printedAt, part }) {
-  return <div className="report-print-header"><strong>{REPORT_ORGANIZATION}</strong><h2>{result.title}{part && <span> · {part}</span>}</h2><p>{result.period} · {result.scope} · {result.statusText}</p><p>ผู้พิมพ์: {username} · พิมพ์เมื่อ {reportTimestamp(printedAt)} · เรียกดูข้อมูล ณ {reportTimestamp(result.loadedAt)}</p>{result.kind === "daily-all" && <><p>แพทย์เวร ..............................................................</p><p>พยาบาลเวรตรวจการ ..................................................</p></>}{bedReportNotes[result.kind] && <p>{bedReportNotes[result.kind]}</p>}{result.kind === "occupancy" && <p>สูตรรายเดือนชั่วคราว · ตัวเลขที่มี / = เวรที่บันทึก / เวรที่ต้องมี · — = ไม่มีค่าร้อยละ</p>}</div>;
+  return <div className="report-print-header"><strong>{REPORT_ORGANIZATION}</strong><h2>{result.title}{part && <span> · {part}</span>}</h2><p>{result.period} · {result.scope} · {result.statusText}</p><p>ผู้พิมพ์: {username} · พิมพ์เมื่อ {reportTimestamp(printedAt)} · เรียกดูข้อมูล ณ {reportTimestamp(result.loadedAt)}</p>{result.kind === "daily-all" && <><p>แพทย์เวร ..............................................................</p><p>พยาบาลเวรตรวจการ ..................................................</p></>}{bedReportNotes[result.kind] && <p>{bedReportNotes[result.kind]}</p>}{result.kind === "occupancy" && <p>ตัวเลขที่มี / = เวรที่บันทึก / เวรที่ต้องมี · — = ไม่มีค่าร้อยละ</p>}</div>;
 }
 export function ReportPrint({ result, username, printedAt }) {
   const occupancyRows = result.occupancy && [...result.occupancy.wards, result.occupancy.total];
@@ -95,7 +95,7 @@ export function ReportPrint({ result, username, printedAt }) {
   }) } : result;
   const groups = printColumnGroups(model);
   return <div className="report-print-only" aria-hidden="true">{groups.map((indices, part) => <section className="report-print-panel" key={part}>
-    <table><colgroup>{indices.map((i,n)=><col key={i} className={n===0?"report-print-ward-col":undefined} />)}</colgroup><thead><tr><th colSpan={indices.length}><PrintHeader {...{ result, username, printedAt }} part={groups.length>1?"ส่วน "+(part+1)+"/"+groups.length:null} /></th></tr><tr>{indices.map(i=><th scope="col" key={i}>{reportColumnLabel(model.columns[i])}</th>)}</tr></thead><tbody>{model.rows.map((row,r)=><tr key={r}>{indices.map((i,n)=>{const Tag=n===0?"th":"td";return <Tag scope={n===0?"row":undefined} key={i}>{displayedReportCell(row[i],model.columns[i],result.kind)}</Tag>})}</tr>)}</tbody></table>
+    <table><colgroup>{indices.map((i,n)=><col key={i} className={n === 0 ? "report-print-ward-col" : result.kind === "occupancy" && [13, 14].includes(i) ? "report-print-annual-col" : undefined} />)}</colgroup><thead><tr><th colSpan={indices.length}><PrintHeader {...{ result, username, printedAt }} part={groups.length>1?"ส่วน "+(part+1)+"/"+groups.length:null} /></th></tr><tr>{indices.map(i=><th scope="col" key={i}>{reportColumnLabel(model.columns[i])}</th>)}</tr></thead><tbody>{model.rows.map((row,r)=><tr key={r}>{indices.map((i,n)=>{const Tag=n===0?"th":"td";return <Tag scope={n===0?"row":undefined} key={i}>{displayedReportCell(row[i],model.columns[i],result.kind)}</Tag>})}</tr>)}</tbody></table>
     {result.kind === "daily-all" && part === groups.length - 1 && <p className="report-print-note">หากไม่มีรายชื่อตึก แสดงว่าในวันดังกล่าว ตึกยังไม่มีการบันทึกข้อมูล</p>}
   </section>)}</div>;
 }
