@@ -69,3 +69,7 @@ REA CLI `analyze-javascript-application --detail complete --json` วิเค�
 ## Phase 4
 
 [ผล Phase 4](workflow/TEST_RESULTS.md) และ [TC01–35](workflow/TEST_CASES.md) ใช้ PostgreSQL แยกเท่านั้น
+
+## Phase 5
+
+[ผล Phase 5](report-analysis/TEST_RESULTS.md) · [Regression](report-analysis/REGRESSION_RESULTS.md) · [ความต่างรายเซลล์](report-analysis/CELL_COMPARISON.md)

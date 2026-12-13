@@ -1,5 +1,7 @@
 # การวิเคราะห์ระบบรายงานผู้ป่วยใน
 
+[Phase 5 · ผลรายงาน](phases/PHASE-05-DAILY-MONTHLY-REPORTS.md) · [แผนที่และผลเทียบ 15 เอกสาร](report-analysis/README.md) · [ผลรายเซลล์](report-analysis/CELL_COMPARISON.md)
+
 [Phase 4 · Workflow and Permissions](phases/PHASE-04-WORKFLOW.md) · [เอกสาร 22 ไฟล์](workflow/README.md) · [ผลทดสอบ](workflow/TEST_RESULTS.md)
 
 **Phase 3** [สรุปการบันทึกรายเวร](phases/PHASE-03-DAILY-ENTRY.md) · [เอกสารรายวัน 18 ไฟล์](daily-entry/README.md) · [ผลทดสอบ](daily-entry/TEST_RESULTS.md) · [ข้อเปลี่ยนแปลงสำหรับผู้เรียก API](daily-entry/INDICATOR_ENTRY.md)

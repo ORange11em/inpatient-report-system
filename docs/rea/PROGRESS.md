@@ -1,6 +1,12 @@
 # ความคืบหน้า
 
-## สถานะปัจจุบัน · Phase 4
+## สถานะปัจจุบัน · Phase 5
+- Subphase 5.0–5.5 ส่งครบตามกรณีทดสอบ R01–R05 ตรวจ remote ของงานโค้ดและชุดทดสอบที่ 3b9f1c7 แล้ว
+- สูตรรายงาน 22 กลุ่ม ช่องว่าง 5 กลุ่มแก้แล้วตามหลักฐาน ค่าที่ต่างโดยตั้งใจ 102 จาก 2,946 เซลล์ [รายงาน](phases/PHASE-05-DAILY-MONTHLY-REPORTS.md)
+- Backend 47, Frontend 68, HTTP Phase 5 64, Chromium 70 รูปแบบ Build Webpack ฟอนต์ในเครื่องผ่าน
+- [รายชื่อไฟล์](report-analysis/IMPLEMENTATION_SUMMARY.md) · [ข้อค้าง](KNOWN_ISSUES.md) · [งานถัดไป](NEXT_TASK.md)
+
+## ประวัติ Phase 4
 
 - Subphase 4.1–4.18 ตรวจและแก้ W4-01–07 สาขา feature/rea-inpatient-migration เริ่มจาก Remote SHA 5942a232cdda9f347f97a6fe2613d62e3b76834b
 - Remote SHA ชุดทดสอบก่อนปิดเอกสาร 11ddc6c0333e20dcb7a3e0d95cee43ab15ad31a9

@@ -7,7 +7,7 @@
 | 2 | คีย์ ชนิดข้อมูล ค่า NULL ประวัติ และ mapping | VERIFIED ตามโครงสร้างและ fixture สมมติ; build ปกติและข้อมูลจริงมีข้อจำกัด |
 | 3 | บันทึกและแก้ไขสามเวร ยกยอดและตัวชี้วัด | [VERIFIED ตามชุดทดสอบ Phase 3](phases/PHASE-03-DAILY-ENTRY.md) ยกเว้น build ปกติ BLOCKED |
 | 4 | สิทธิ์ session ยืนยัน ส่งกลับ และข่าว | [VERIFIED ตามกรณี](phases/PHASE-04-WORKFLOW.md) Build ปกติและปลายทางภายนอกมีข้อจำกัด |
-| 5 | รายวัน รายเดือนและคงพยาบาล R01–R05 | TODO |
+| 5 | รายวัน รายเดือนและคงพยาบาล R01–R05 | [VERIFIED ตามชุดอ้างอิง](phases/PHASE-05-DAILY-MONTHLY-REPORTS.md) Build ปกติ BLOCKED |
 | 6 | R06–R08 ฐานเตียง LOS และปีงบประมาณ | TODO |
 | 7 | R09 แยกน้ำหนักและช่องทาง | TODO |
 | 8 | R10–R12 สาขา อัตรากำลังและชั่วโมง | TODO |

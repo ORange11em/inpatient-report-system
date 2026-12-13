@@ -1,3 +1,13 @@
+# ส่งต่องาน Phase 6 · รอคำสั่ง
+
+1. Fetch และเทียบ SHA สาขาพัฒนากับ GitHub อ่าน AGENTS.md และ Master Prompt ข้อ 14 กับ [Phase 5](phases/PHASE-05-DAILY-MONTHLY-REPORTS.md)
+2. แยก R06 turnover, R07 LOS และ R08 occupancy อ่าน [R06](reports/R06.md), [R07](reports/R07.md), [R08](reports/R08.md) และ bed-report-parity.md เทียบช่องทางจริง ใช้ผล ordering เดิมเป็นจุดเริ่มต้นในการออกแบบ fixture ที่สลับลำดับเขียน
+3. ตรวจขอบเขตหอ 12/13/16, snapshot ท้ายงวด, เปลี่ยนเตียงกลางเดือน ปีงบประมาณ ข้อมูลขาด ตัวหารศูนย์และ NULL สูตรคอลัมน์อัตราที่อยู่ใน R01–R05 มีเกณฑ์เฉพาะแยกกัน
+4. รัน [Regression](report-analysis/REGRESSION_RESULTS.md) ค่าปัจจุบัน 47/68 unit, 64 HTTP Phase 5, 278 HTTP รายงานรวม และผลต่าง R09 สี่ค่าเดิม
+
+<details>
+<summary>ประวัติส่งต่องาน Phase 5</summary>
+
 # ส่งต่องาน Phase 5 · รอคำสั่ง
 
 1. Fetch และตรวจ SHA สาขาพัฒนา อ่าน AGENTS.md และ codex/rea/MASTER_PROMPT.md ข้อ 13 รวม [Phase 4](phases/PHASE-04-WORKFLOW.md) และ [ข้อจำกัด](KNOWN_ISSUES.md)
@@ -44,6 +54,8 @@
 4. รัน backend unittest และ frontend unit ตาม baseline คาด 38 และ 50 ผ่านบน revision เดิม รัน `../.inpatient-rea/venv/bin/python codex/rea/check_productivity.py` คาด exit 1 และ R09 ต่าง 4/12 เพราะสูตรยังไม่อยู่ในขอบเขต Phase 2
 
 ผลและวิธีทำซ้ำของ Phase 1 อยู่ใน [TEST_RESULTS](TEST_RESULTS.md) และ [Known issues](KNOWN_ISSUES.md)
+
+</details>
 
 </details>
 

@@ -30,3 +30,7 @@
 ## Phase 4
 
 เพิ่ม [เส้นทางและปลายทางของ Workflow](workflow/CURRENT_WORKFLOW.md) และ [ตารางสิทธิ์](workflow/PERMISSION_MATRIX.md) แยกประวัติหอปิดจากตัวเลือกหอเปิด จับหลักฐานเก่าตาม Phase 2
+
+## Phase 5
+
+[R01–05](report-analysis/REPORT_MAPPING.md) เชื่อมเมนูและไฟล์ PHP กับ /reports?kind= และ API สรุป แยก /reports/daily ที่ใช้กล่อง snapshot และสิทธิ์จาก Phase 4
