@@ -65,3 +65,7 @@ REA CLI `analyze-javascript-application --detail complete --json` วิเค�
 ## Phase 3
 
 [ผลก่อนและหลัง](daily-entry/TEST_RESULTS.md) และ [ตัวอย่าง](daily-entry/TEST_CASES.md) ใช้ฐานสมมติแยก ทดสอบสูตร 14 รายการ ยกยอด 20 กรณี SQL อ่านกลับ 28+26+4 ช่อง การชนกันสามคู่ และ Chromium 12 รูปแบบจอ ผ่านตามขอบเขต ส่วน build ปกติและรายงานมีปัญหาเดิม
+
+## Phase 4
+
+[ผล Phase 4](workflow/TEST_RESULTS.md) และ [TC01–35](workflow/TEST_CASES.md) ใช้ PostgreSQL แยกเท่านั้น

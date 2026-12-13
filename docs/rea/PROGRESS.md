@@ -1,5 +1,13 @@
 # ความคืบหน้า
 
+## สถานะปัจจุบัน · Phase 4
+
+- Subphase 4.1–4.18 ตรวจและแก้ W4-01–07 สาขา feature/rea-inpatient-migration เริ่มจาก Remote SHA 5942a232cdda9f347f97a6fe2613d62e3b76834b
+- Remote SHA ชุดทดสอบก่อนปิดเอกสาร 11ddc6c0333e20dcb7a3e0d95cee43ab15ad31a9
+- 39 Backend 66 Frontend 166 Phase 4 HTTP 123 Phase 3 HTTP ผล Chromium 12 รูปแบบจอ [ผลเต็ม](workflow/TEST_RESULTS.md)
+- [ไฟล์ที่เปลี่ยน](workflow/IMPLEMENTATION_SUMMARY.md) ไม่มีสูตรรายเวรค้าง Build ปกติ BLOCKED และผลต่างรายงานเดิม 6 ค่า [ข้อจำกัด](KNOWN_ISSUES.md)
+- [พร้อมส่งต่อ Phase 5](NEXT_TASK.md) เมื่อได้รับคำสั่ง
+
 ## สถานะปัจจุบัน · Phase 3 เสร็จตามขอบเขตทดสอบ
 
 - Current Phase 3 ถึง 3.16 เสร็จการตรวจรับและส่งต่อ Current Report ไม่มีการแก้สูตรรายงาน

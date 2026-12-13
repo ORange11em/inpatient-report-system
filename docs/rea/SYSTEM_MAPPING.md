@@ -26,3 +26,7 @@
 ## Phase 3 · W02–W04
 
 [ทางเดินฟิลด์](daily-entry/CURRENT_WORKFLOW.md) เริ่มจาก EntryContextBar และ state ไปถึง Pydantic, SQLAlchemy และ PostgreSQL [เทียบกับ PHP](daily-entry/LEGACY_WORKFLOW.md) คีย์เวรใช้ PK ที่เชื่อมกับ legacy_shift_id อ่านสาขาด้วย entry_id ส่วนแผลกดทับและรีแอดมิตอ่านกลับจาก entry-form และ /indicators ตามหอและวันหรือเดือน ดู [การเขียนข้ามหน้า](daily-entry/INDICATOR_ENTRY.md)
+
+## Phase 4
+
+เพิ่ม [เส้นทางและปลายทางของ Workflow](workflow/CURRENT_WORKFLOW.md) และ [ตารางสิทธิ์](workflow/PERMISSION_MATRIX.md) แยกประวัติหอปิดจากตัวเลือกหอเปิด จับหลักฐานเก่าตาม Phase 2

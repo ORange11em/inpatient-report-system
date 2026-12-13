@@ -1,3 +1,13 @@
+# ส่งต่องาน Phase 5 · รอคำสั่ง
+
+1. Fetch และตรวจ SHA สาขาพัฒนา อ่าน AGENTS.md และ codex/rea/MASTER_PROMPT.md ข้อ 13 รวม [Phase 4](phases/PHASE-04-WORKFLOW.md) และ [ข้อจำกัด](KNOWN_ISSUES.md)
+2. เริ่ม R01–R05 แยกรายวัน รายเดือน และคงพยาบาล จอ พิมพ์ Excel อ่านรายงานแต่ละฉบับใน reports และแค็ตตาล็อกสูตรก่อนแก้
+3. ยืนยัน R01 พิมพ์ NB ที่ต่างสองค่าและจุดต้องตรวจ R03–R05 ใช้ข้อมูล P1 พิสูจน์ช่องทาง ไม่เปลี่ยน Phase 3 หรือสิทธิ์ Phase 4 ระหว่างแก้สูตร
+4. รัน [ชุด regression](workflow/TEST_RESULTS.md) คาด 39 backend, 66 frontend, 683 workflow, 123 Phase 3 HTTP, 166 Phase 4 HTTP
+
+<details>
+<summary>ประวัติ Phase 4</summary>
+
 # ส่งต่องาน Phase 4 · รอคำสั่ง
 
 สาขา feature/rea-inpatient-migration ให้ fetch และตรวจ SHA กับ GitHub ก่อนทำงาน อ่าน AGENTS.md, codex/rea/MASTER_PROMPT.md ข้อ 12, [สถานะ](PROGRESS.md), [Phase 3](phases/PHASE-03-DAILY-ENTRY.md), [ธุรกรรม](daily-entry/DATA_INTEGRITY.md) และ [ข้อจำกัด](KNOWN_ISSUES.md)
@@ -34,6 +44,8 @@
 4. รัน backend unittest และ frontend unit ตาม baseline คาด 38 และ 50 ผ่านบน revision เดิม รัน `../.inpatient-rea/venv/bin/python codex/rea/check_productivity.py` คาด exit 1 และ R09 ต่าง 4/12 เพราะสูตรยังไม่อยู่ในขอบเขต Phase 2
 
 ผลและวิธีทำซ้ำของ Phase 1 อยู่ใน [TEST_RESULTS](TEST_RESULTS.md) และ [Known issues](KNOWN_ISSUES.md)
+
+</details>
 
 </details>
 
