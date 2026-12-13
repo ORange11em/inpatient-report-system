@@ -1,5 +1,7 @@
 # การวิเคราะห์ระบบรายงานผู้ป่วยใน
 
+[Phase 6 · ผลสถิติเตียง](phases/PHASE-06-BED-STATISTICS.md) · [ทะเบียนสูตร](bed-statistics/README.md) · [เทียบ 504 ช่อง](bed-statistics/CELL_COMPARISON.md) · [ส่งต่อ](NEXT_TASK.md)
+
 [Phase 5 · ผลรายงาน](phases/PHASE-05-DAILY-MONTHLY-REPORTS.md) · [แผนที่และผลเทียบ 15 เอกสาร](report-analysis/README.md) · [ผลรายเซลล์](report-analysis/CELL_COMPARISON.md)
 
 [Phase 4 · Workflow and Permissions](phases/PHASE-04-WORKFLOW.md) · [เอกสาร 22 ไฟล์](workflow/README.md) · [ผลทดสอบ](workflow/TEST_RESULTS.md)

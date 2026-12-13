@@ -100,3 +100,7 @@ MATCH 14/14 สูตรต่าง 0 แก้สูตร 0 ตรวจ [ก
 ## Phase 5
 
 ตรวจกลุ่ม F01–F23 โดย F12 ไม่มีสูตร ผลต่างที่แก้ตามกติกาอยู่ใน F11 (stock), F15 (snapshot เตียง), F19 (ยอดต้น/ปลาย), F20 (ฐานคอลัมน์เตียง), F23 (วันปฏิทิน) ส่วน F09, F17 และ F18 ที่อ้างตัวแปรผิดใน PHP ให้เก็บค่าตามฟิลด์จริง [สูตรและเหตุผล](report-analysis/IMPLEMENTATION_SUMMARY.md)
+
+## Phase 6 · 13 ธันวาคม 2569
+
+ขยายรหัส Phase 1 โดยคงประวัติไว้ F24–26 → [R06-F01–10](bed-statistics/BED_TURNOVER_FORMULAS.md) · F27–28 → [R07-F01–12](bed-statistics/LOS_FORMULAS.md) · F29–32 → [R08-F01–18](bed-statistics/OCCUPANCY_FORMULAS.md) สถานะล่าสุดและหลักฐานก่อนหลังอยู่ใน [ผลตรวจ 40 รหัส](phases/PHASE-06-BED-STATISTICS.md)

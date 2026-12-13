@@ -73,3 +73,7 @@ REA CLI `analyze-javascript-application --detail complete --json` วิเค�
 ## Phase 5
 
 [ผล Phase 5](report-analysis/TEST_RESULTS.md) · [Regression](report-analysis/REGRESSION_RESULTS.md) · [ความต่างรายเซลล์](report-analysis/CELL_COMPARISON.md)
+
+## Phase 6 · 13 ธันวาคม 2569
+
+[วิธีทดสอบและขอบเขต](bed-statistics/TEST_RESULTS.md) · [การถดถอย](bed-statistics/REGRESSION_RESULTS.md) · [เทียบรายเซลล์](bed-statistics/CELL_COMPARISON.md) ผ่าน 62 backend, 71 UI, 81 HTTP Phase 6, 56 ชุดหน้าจอ ผลตรง 450/504 เซลล์ มีข้อจำกัดตามรายงาน

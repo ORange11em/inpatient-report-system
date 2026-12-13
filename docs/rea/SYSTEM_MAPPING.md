@@ -34,3 +34,7 @@
 ## Phase 5
 
 [R01–05](report-analysis/REPORT_MAPPING.md) เชื่อมเมนูและไฟล์ PHP กับ /reports?kind= และ API สรุป แยก /reports/daily ที่ใช้กล่อง snapshot และสิทธิ์จาก Phase 4
+
+## Phase 6 · 13 ธันวาคม 2569
+
+R06/R07 ใช้ GET /api/v1/reports/summary/turnover และ /los ส่ง selected เป็น 30 ก.ย. ค.ศ. และ ward_id ถ้ามี R08 ใช้ GET /api/v1/reports/occupancy ส่ง fiscal_year_end เป็น ค.ศ. ทั้งสามใช้ status เดียวกัน ดู [เส้นทางและหลักฐาน](phases/PHASE-06-BASELINE.md) และ [สิทธิ์](bed-statistics/STATUS_AND_PERMISSIONS.md)

@@ -1,8 +1,10 @@
-# Phase 6 · ตรวจถึง R08
+# Phase 7 · R09 Productivity รอคำสั่ง
 
-R08 แก้การปัดและแยกฐานที่ขาด ทดสอบ 62 backend, 71 UI, HTTP 81 รอ F15 และการอนุมัติสูตรชั่วคราว · [ผลรายงาน](reports/R08.md) · ก่อนงานนี้ตรวจ remote faaf49ab2af4e9733e5f309a537a789ead3bdf24
-
-ตรวจการถดถอย สรุปผลรายช่องทางและส่งต่องาน Phase 7 โดยยังไม่เริ่ม Phase 7
+1. ตรวจสถานะ Git และ SHA ปลายสาขา feature/rea-inpatient-migration หลัง fetch เทียบ ls-remote อ่าน AGENTS.md, codex/rea/MASTER_PROMPT.md ข้อ 15, [ผล Phase 6](phases/PHASE-06-BED-STATISTICS.md), [R09](reports/R09.md) และ [ข้อค้าง](KNOWN_ISSUES.md)
+2. เมื่อได้รับคำสั่ง ตรวจ productivity.php, report/productivity_r.php และ productivity_r.php ระดับราก แยกปลายทางจริงของเมนู จอ พิมพ์ Excel ตรวจน้ำหนักผู้ป่วย 5–1 ชั่วโมง บุคลากร วัน เวร การรวมเดือนและทุกหอ
+3. เทียบ backend/app/reports.py กับ ReportViewer และ report-view.mjs ใช้ fixture เดิมและตรวจสี่ค่าที่ค้างใน run_report_parity ก่อนแก้ ไม่เปลี่ยน expected เพื่อให้ผ่าน
+4. [Baseline](bed-statistics/REGRESSION_RESULTS.md) ล่าสุด 62 backend, 71 UI, HTTP Phase 6 จำนวน 81 และรายงานรวม 278 ค่าตรง 92/96 Build ปกติดึง Sarabun ไม่ได้ ใช้ Webpack และฟอนต์ทดสอบได้
+5. เก็บสถานะ R06-F05 R07-F02 R08-F15 ไว้จนมีคำตัดสิน สูตรครองเตียงยังชั่วคราว ห้ามให้การปรับ R09 เปลี่ยน R01–R08
 
 <details>
 <summary>ประวัติการส่งต่อก่อนเริ่ม Phase 6</summary>

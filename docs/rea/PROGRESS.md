@@ -1,6 +1,10 @@
 # ความคืบหน้า
 
-## Phase 6 · ระหว่างตรวจ
+## Phase 6 · ตรวจ R06 ถึง R08-F18 แล้ว
+
+สาขา feature/rea-inpatient-migration ยืนยัน remote ของชุดทดสอบล่าสุด 434c1f8 แล้ว ตรวจ 40 รหัส แก้ 5 รหัส รอเกณฑ์ 3 รหัส ส่วนต่างปีไม่มีคู่ PHP ผล 450/504 ช่องตรงหลังแก้ [ผลรวม](phases/PHASE-06-BED-STATISTICS.md) · [ไฟล์](bed-statistics/IMPLEMENTATION_SUMMARY.md) · [ผลที่ยังต่าง](bed-statistics/REGRESSION_RESULTS.md) · [งานถัดไป](NEXT_TASK.md)
+
+Build ปกติติด Google Fonts และ R09 ต่างเดิม 4 ค่า ยังไม่เริ่ม Phase 7
 
 - [R06](reports/R06.md) R06 แยกการเลือกเตียงตามวันและรหัสเวร ทดสอบ 52 backend และ 69 UI รอเกณฑ์ฐานรวม F05 · SHA ก่อนงานนี้ 45c5c51
 
