@@ -200,9 +200,10 @@ def fiscal_value(kind, records, shifts):
     c = summarize(records, shifts)
     if kind == "los":
         return rate(c["pt_days"], c["first_night"] + c["pt_received"]) if c["pt_received"] else None
+    # R11 and R12 display zero when the selected period has no denominator.
     if kind == "skill-mix":
-        return rate((c["em_hn"] + c["em_rn"]) * 100, sum(c[k] for k in STAFF[:4]))
-    return rate(sum(c[k] for k in STAFF[1:]) * 7, c["pt_days"])
+        return rate((c["em_hn"] + c["em_rn"]) * 100, sum(c[k] for k in STAFF[:4])) or 0
+    return rate(sum(c[k] for k in STAFF[1:]) * 7, c["pt_days"]) or 0
 
 
 def fiscal_report(kind, records, shifts, wards, year):
@@ -286,24 +287,36 @@ async def specialty_report(db, entries, shifts, wards, start, end):
     rows = []
     totals = defaultdict(Counter)
     across = defaultdict(Counter)
-    for (wid, period), group in groups.items():
-        latest = {e.service_date: e for e in group if single_month or shifts[e.shift_type_id].legacy_shift_id == 3}
-        pt = sum(closing_count(e, "pt") for e in latest.values())
-        nb = sum(closing_count(e, "nb") for e in latest.values())
+    ward_order = {wid: i for i, wid in enumerate(wards)}
+    for wid, period in sorted(groups, key=lambda key: (key[1], ward_order[key[0]])):
+        group = groups[wid, period]
+        latest = {}
+        for entry in group:
+            shift = shifts[entry.shift_type_id].legacy_shift_id
+            if not single_month and shift != 3:
+                continue
+            day = entry.service_date
+            if day not in latest or shift > latest[day][0]:
+                latest[day] = (shift, entry)
+        pt = sum(closing_count(entry, "pt") for _, entry in latest.values())
+        nb = sum(closing_count(entry, "nb") for _, entry in latest.values())
         for category, label in (("n","สามัญ"), ("s","พิเศษ")):
             values = [sum(counts[e.id][code, category] for e in group) for code in SPECIALTY_CODES]
             rows.append([wards[wid].name, period, label, pt, nb, *values, sum(values)])
-            totals[wid,label].update(dict(zip(("pt","nb", *SPECIALTY_CODES), (pt,nb,*values))))
-            across[period,label].update(dict(zip(("pt","nb", *SPECIALTY_CODES), (pt,nb,*values))))
-    for (wid,label), c in totals.items():
-        rows.append([wards[wid].name, "รวม", label, c["pt"], c["nb"], *[c[k] for k in SPECIALTY_CODES], sum(c[k] for k in SPECIALTY_CODES)])
+            # The specialty code "nb" and the NB closing balance are separate columns.
+            counts_for_row = dict(zip(("pt_closing", "nb_closing", *SPECIALTY_CODES), (pt, nb, *values)))
+            totals[wid, label].update(counts_for_row)
+            across[period, label].update(counts_for_row)
+    for wid, label in sorted(totals, key=lambda key: ward_order[key[0]]):
+        c = totals[wid, label]
+        rows.append([wards[wid].name, "รวม", label, c["pt_closing"], c["nb_closing"], *[c[k] for k in SPECIALTY_CODES], sum(c[k] for k in SPECIALTY_CODES)])
     if len(wards) > 1:
         grand = defaultdict(Counter)
         for (period,label), c in across.items():
-            rows.append(["รวมทุกหอที่เลือก", period, label, c["pt"], c["nb"], *[c[k] for k in SPECIALTY_CODES], sum(c[k] for k in SPECIALTY_CODES)])
+            rows.append(["รวมทุกหอที่เลือก", period, label, c["pt_closing"], c["nb_closing"], *[c[k] for k in SPECIALTY_CODES], sum(c[k] for k in SPECIALTY_CODES)])
             grand[label].update(c)
         for label,c in grand.items():
-            rows.append(["รวมทุกหอที่เลือก", "รวม", label, c["pt"], c["nb"], *[c[k] for k in SPECIALTY_CODES], sum(c[k] for k in SPECIALTY_CODES)])
+            rows.append(["รวมทุกหอที่เลือก", "รวม", label, c["pt_closing"], c["nb_closing"], *[c[k] for k in SPECIALTY_CODES], sum(c[k] for k in SPECIALTY_CODES)])
     return table(["หอผู้ป่วย","ช่วงข้อมูล","ห้อง","คงเหลือ PT","คงเหลือ NB", *[s.upper() for s in SPECIALTY_CODES],"รวมสาขา"], rows)
 
 

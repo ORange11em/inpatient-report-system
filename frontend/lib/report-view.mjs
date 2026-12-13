@@ -147,7 +147,7 @@ export function spreadsheetXML(result) {
 export function printColumnGroups(result) {
   const count = result.columns.length;
   if (count <= 16) return [Array.from({ length: count }, (_, i) => i)];
-  const fixed = ["daily","monthly","census-day","census-month"].includes(result.kind) ? [0,1,2] : [0];
+  const fixed = ["daily", "monthly", "census-day", "census-month", "specialty"].includes(result.kind) ? [0, 1, 2] : [0];
   const rest = Array.from({ length: count }, (_, i) => i).filter(i => !fixed.includes(i));
   const groups = [];
   for (let i = 0; i < rest.length; i += 9) groups.push([...fixed, ...rest.slice(i, i+9)]);

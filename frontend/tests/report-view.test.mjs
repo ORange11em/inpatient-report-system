@@ -64,6 +64,15 @@ test("แบ่งคอลัมน์พิมพ์ไม่ทำข้อ�
   assert.deepEqual([...new Set(groups.flat())].sort((a,b)=>a-b),Array.from({length:49},(_,i)=>i));
   assert.equal(printColumnGroups({kind:"occupancy",columns:Array(15)}).length,1);
 });
+test("ใบพิมพ์แยกสาขาทวนหอ ช่วงข้อมูล และประเภทห้องในทุกส่วน", () => {
+  const columns = ["หอผู้ป่วย", "ช่วงข้อมูล", "ห้อง", "คงเหลือ PT", "คงเหลือ NB",
+    "OBS", "NB", "GYN", "SURG", "MED", "PSYCH", "SKIN", "PED", "ORTHO",
+    "EYE", "ENT", "DENT", "NEURO_SURG", "รวมสาขา"];
+  const groups = printColumnGroups({ kind: "specialty", columns });
+  assert.equal(groups.length, 2);
+  for (const group of groups) assert.deepEqual(group.slice(0, 3), [0, 1, 2]);
+  assert.deepEqual(groups.flatMap(group => group.slice(3)), columns.map((_, i) => i).slice(3));
+});
 test("สรุปรายวันใช้คงเหลือเวรล่าสุดต่อหอ ไม่รวมยอดตั้งต้นหลายเวร", () => {
   const wards=[{id:"a"},{id:"b"}],shifts=[{id:73,legacy_shift_id:3,is_active:true},{id:11,legacy_shift_id:1,is_active:true}];
   const entries=[{ward_id:"a",shift_type_id:11,pt_on:10,pt_in:2,amount_bed:20,status:"confirmed"},{ward_id:"a",shift_type_id:73,pt_on:12,pt_in:3,pt_home:1,amount_bed:20,status:"unconfirmed"}];
