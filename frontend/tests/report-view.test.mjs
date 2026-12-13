@@ -158,3 +158,13 @@ test("R06 แยกยอดศูนย์จากกรณีไม่มี�
   assert.match(xml, /เตียงเวรสุดท้าย/);
   assert.match(xml, /ss:Type="Number">0</);
 });
+
+test("R07 คงค่า LOS ศูนย์ แยกเดือนที่ไม่มีรับ และบอกตัวหารใน Excel", () => {
+  const rows = [["ก", 0, null, 1.4]];
+  const columns = ["หอผู้ป่วย","10/2569","11/2569","เฉลี่ยปี"];
+  assert.equal(displayedReportCell(0, columns[1], "los"), "0.00");
+  assert.equal(displayedReportCell(null, columns[2], "los"), "—");
+  const xml = spreadsheetXML({kind:"los", rows, columns, title:"LOS", period:"2570", scope:"ก", statusText:"ทั้งหมด"});
+  assert.match(xml, /เวรดึกวันที่ 1/);
+  assert.match(xml, /ss:Type="Number">0<.*ss:Type="String"><\/Data>.*ss:Type="Number">1\.4</);
+});

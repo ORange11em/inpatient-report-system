@@ -15,6 +15,7 @@ export const reportCatalog = {
 export const statusLabels = { all: "ทั้งหมด", confirmed: "ยืนยันแล้ว", unconfirmed: "รอยืนยัน" };
 export const hiddenStatusKinds = ["pressure", "pressure-detail", "readmission"];
 export const bedReportNotes = {
+  los: "วันนอนหารด้วยยอดยกมาเวรดึกวันที่ 1 และยอดรับใหม่กับรับย้ายของเดือนนั้น คำนวณเมื่อมียอดรับ เฉลี่ยปีนับทุกเดือนที่มีรายการ",
   turnover: "จำนวนจำหน่ายผู้ป่วยทั่วไปต่อเตียง ใช้เตียงเวรสุดท้ายที่ตรงเงื่อนไขของแต่ละหอ ยอดรวมอาจต่างจากรายงานเดิมเมื่อจำนวนเตียงเปลี่ยน",
 };
 export function reportHasData(result) {

@@ -66,3 +66,40 @@ class Turnover(TestCase):
         self.assertEqual(fiscal("turnover", [entry("2026-11-01", nb_home=8)])[0][2], 0)
         self.assertEqual(fiscal("turnover", [entry("2026-09-30", pt_home=12)])[0][1:],
                          [None]*12 + [0, .6, .05])
+
+
+class LengthOfStay(TestCase):
+    def test_pt_days_opening_and_aggregate_across_wards(self):
+        rows = [entry("2026-11-01", pt_on=10, pt_in=2, pt_home=1),
+                entry("2026-11-01", 2, pt_on=91, pt_move=3, pt_dead=1, pt_move_b=1),
+                entry("2026-11-02", pt_on=10, pt_send=1, pt_non_voluntary=1, pt_ad=1, nb_on=500),
+                entry("2026-11-01", ward="B", pt_on=6, pt_move=1, pt_home=1)]
+        self.assertEqual([r[2] for r in fiscal("los", rows)], [1.40, .86, 1.23])
+
+    def test_missing_first_night_is_not_carried_from_another_month_or_ward(self):
+        rows = [entry("2026-10-01", pt_on=10, pt_in=1, pt_home=1),
+                entry("2026-11-02", pt_on=6, pt_in=1, pt_home=1),
+                entry("2026-10-01", 2, ward="B", pt_on=100, pt_move=2, pt_ad=1)]
+        a, b, total = fiscal("los", rows)
+        # Legacy ward loop can reuse 10 and report 6/11. The total resets each month.
+        self.assertEqual([a[2], a[-1], b[1], total[2]], [6, 3.45, 1.5, 6])
+
+    def test_zero_admissions_zero_patient_days_and_no_records(self):
+        a, b, total = fiscal("los", [
+            entry("2026-10-01", pt_on=10),
+            entry("2026-11-01", pt_in=1, pt_home=1),
+            entry("2026-12-01", nb_in=20, nb_ad=1),
+            entry("2027-01-01", pt_move=2)])
+        self.assertEqual(a[1:5], [None, 0, None, 1])
+        self.assertEqual(a[-1], .25)
+        self.assertEqual(b[1:], [None]*13)
+        self.assertEqual(total[1:], a[1:])
+
+    def test_average_of_unrounded_months_including_month_without_admission(self):
+        rows = [entry("2026-10-01", pt_in=8, pt_home=7),
+                entry("2026-11-01", pt_in=8, pt_home=7),
+                entry("2026-12-01", pt_on=10)]
+        a = fiscal("los", rows)[0]
+        self.assertEqual(a[1:4], [.13, .13, None])
+        self.assertEqual(a[-1], .08)  # (.125 + .125 + 0) / 3
+        self.assertEqual(fiscal("los", rows[:2])[0][-1], .13)
