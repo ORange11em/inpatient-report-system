@@ -70,3 +70,20 @@ class PhaseFiveReports(TestCase):
                              [30, 9, 5, 5, 30, 7, 9])
             self.assertIsNone(total["Productivity (%)"])
         self.assertEqual(report("daily-all", entries[:2])[-1]["คงเหลือ PT"], 32)
+
+    def test_r03_uses_tail_beds_for_every_shift_total_even_when_null(self):
+        earlier = date(2028, 2, 1)
+        records = [row(20, day=earlier, beds=20, pt_on=9, pt_ad=1),
+                   row(30, day=earlier, beds=23, pt_on=9, pt_in=2, pt_home=1),
+                   row(20, beds=24, pt_on=10, pt_home=2),
+                   row(10, beds=25, pt_on=8, pt_in=1, pt_ad=1)]
+        for channel in ("screen", "print", "excel"):
+            totals = {r["เวร"]: r for r in report("monthly", records, channel, earlier)
+                      if r["เวร"].startswith(("รวมเวร", "รวมเดือน"))}
+            self.assertEqual([value["เตียง"] for value in totals.values()], [25] * 4)
+            self.assertEqual(totals["รวมเวรดึก"]["เฉลี่ยนอน PT"], 9)
+            self.assertEqual(totals["รวมเวรเช้า"]["เฉลี่ยนอน PT"], 5)
+            self.assertEqual(totals["รวมเดือน"]["Patient Day PT"], 21)
+        records[-1].amount_bed = None
+        totals = [r for r in report("monthly", records, start=earlier) if r["เวร"].startswith("รวมเวร")]
+        self.assertTrue(all(r["เตียง"] is None and r["ครองเตียง (%)"] is None for r in totals))

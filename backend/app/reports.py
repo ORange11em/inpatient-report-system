@@ -92,15 +92,13 @@ def census_report(kind, entries, shifts, wards, start, end, channel="screen", ca
         columns += ["ยกมา PT","ยกไป PT","ชม. RN","ชม. บุคลากร","ผู้ให้บริการ","LOS"]
     rows = []
     census_days = calendar_days if calendar_days is not None else (end-start).days + 1
-    def append(name, period, label, group, days=1, opening="night", per_shift=False, status="", occupancy_beds=None, bed_basis=None, ward_row=False):
+    def append(name, period, label, group, days=1, opening="night", per_shift=False, status="", occupancy_beds=None, bed_rows=None, ward_row=False):
         c = summarize(group, shifts, opening)
         pd = c["pt_days"]
         avg = rate(pd, days)
         numerator = c["pt_closing"] if per_shift else avg
-        beds = c["beds"] if bed_basis is None else bed_basis
-        if kind == "daily":
-            # Each row describes one ward. Preserve its actual bed snapshot.
-            beds = group[-1].amount_bed
+        uses_ward_snapshot = kind in {"daily", "monthly"}
+        beds = (bed_rows if bed_rows is not None else group)[-1].amount_bed if uses_ward_snapshot else c["beds"]
         nb_average = rate(c["nb_days"], days)
         if kind == "census-month" and name == "รวมทุกหอที่เลือก":
             # Source resets only the opening/ending accumulators before its group-2 loop.
@@ -108,7 +106,7 @@ def census_report(kind, entries, shifts, wards, start, end, channel="screen", ca
             extra = summarize(group2, shifts)
             c["first"], c["last"] = extra["first"], extra["last"]
         row = [name, period, label] + [c[k] for k in common] + [
-            beds if kind == "daily" else beds or None, avg, nb_average,
+            beds if uses_ward_snapshot else beds or None, avg, nb_average,
             rate(numerator * 100, beds if occupancy_beds is None else occupancy_beds),
             rate(c["pt_paid"], beds), rate(beds * days - pd, c["pt_paid"]) if beds else None, status]
         if census:
@@ -159,7 +157,7 @@ def census_report(kind, entries, shifts, wards, start, end, channel="screen", ca
                 chunk = [e for e in group if e.shift_type_id == sid]
                 if chunk:
                     # report_month.php uses the final bed count of the entire month for all three totals.
-                    append(name, str(start)[:7], "รวมเวร" + shift.display_name, chunk, days, "all", bed_basis=group[-1].amount_bed)
+                    append(name, str(start)[:7], "รวมเวร" + shift.display_name, chunk, days, "all", bed_rows=group)
             append(name, str(start)[:7], "รวมเดือน", group, days)
     if census and entries:
         if kind == "census-month":
