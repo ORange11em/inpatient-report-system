@@ -22,3 +22,12 @@ test("จัดกลุ่มวันที่โดยรักษาลำ�
   assert.deepEqual(groupEntriesByDate(rows).map(group => [group.date, group.entries.map(row => row.id)]), [["2026-11-19", [3, 2]], ["2026-11-18", [1]]]);
   assert.deepEqual(rows.map(row => row.id), [3, 2, 1]);
 });
+
+test("history keeps the shift in status counts and keeps closed wards read-only", () => {
+  const path = historyStatusCountsPath({ ward_id: "ward-a", shift_type_id: "73", status: "confirmed" });
+  const params = new URLSearchParams(path.split("?")[1]);
+  assert.equal(params.get("shift_type_id"), "73");
+  assert.equal(params.get("ward_id"), "ward-a");
+  assert.equal(params.has("status"), false);
+  assert.equal(entryAccess({ status: "confirmed" }, { is_active: false, can_write: false }, { is_admin: true }).returnable, false);
+});
