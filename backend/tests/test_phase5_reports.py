@@ -87,3 +87,16 @@ class PhaseFiveReports(TestCase):
         records[-1].amount_bed = None
         totals = [r for r in report("monthly", records, start=earlier) if r["เวร"].startswith("รวมเวร")]
         self.assertTrue(all(r["เตียง"] is None and r["ครองเตียง (%)"] is None for r in totals))
+
+    def test_r04_total_uses_closing_and_the_eligible_ward_bed_basis(self):
+        entries = [row(20, beds=20, pt_on=10, pt_home=2, pt_ad=3, nb_on=3, nb_move_b=1),
+                   row(10, "b", beds=10, pt_in=5, pt_home=2, pt_ad=1)]
+        for channel in ("screen", "print", "excel"):
+            a, b, total = report("census-day", entries, channel)
+            self.assertEqual([a["ครองเตียง (%)"], b["ครองเตียง (%)"]], [55, 40])
+            self.assertEqual(total["เตียง"], 30)
+            self.assertEqual(total["ครองเตียง (%)"], 55)
+            self.assertEqual(total["จำหน่ายต่อเตียง"], .2)
+            self.assertEqual(total["ช่วงเตียงว่าง"], 1.25)
+            self.assertEqual(total["รวมจำหน่าย NB"], 1)
+            self.assertEqual(b["คงพยาบาล PT"], 0)
