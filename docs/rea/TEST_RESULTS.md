@@ -57,3 +57,7 @@ REA CLI `analyze-javascript-application --detail complete --json` วิเค�
 5. ใช้ `check_legacy_daily.py --php <PHP CLI>` แยกทดสอบเลขคณิตฟอร์มและ source contracts และ `compare_report_evidence.py` ชี้ผล HTML/API เอกเทศ ผู้ทดสอบสามารถปรับตำแหน่ง output ให้อยู่นอก repo เหมือนรอบนี้
 
 ผลเก็บในพื้นที่งานส่วนตัว ตัวอย่างสังเคราะห์และสรุปเท่านั้นอยู่ใน Git
+
+## Phase 2
+
+ตรวจ fresh/upgrade/downgrade 0009, PostgreSQL constraints, import/reconcile/rerun, สำรองและกู้คืนบนฐานสมมติผ่าน Runbook และค่า expected/actual อยู่ใน [Database test results](database/DATABASE_TEST_RESULTS.md) Backend ผ่าน 38/38, frontend 50/50 ขณะที่ build ปกติยังติด Sarabun และ Webpack + fixture ผ่าน

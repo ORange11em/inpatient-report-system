@@ -10,3 +10,10 @@
 | D08 | อัตราแผลกดทับที่ฐาน 0 ใช้ null หน้าจอ/พิมพ์แสดงขีดและ XML เก็บค่าว่าง ค่าศูนย์จริงเมื่อฐานบวกยังคำนวณได้เป็น 0 |
 | D04–D07 | ประเด็นค้างจากเอกสารเดิม เช่น แถวรวม R09 และเกณฑ์ตำแหน่งผู้ยืนยัน แยกตรวจและยืนยันเมื่อตรงเฟส |
 | ทดสอบจริง | ใช้สมมติ P1 บน PostgreSQL/MariaDB แยก เก็บเฉพาะสรุปและชื่อหลักฐาน รายงาน legacy PHP render จากไฟล์รายงานที่ byte เท่าต้นฉบับและ shim ความเข้ากันได้ของ runtime |
+
+## Phase 2
+
+- วันที่ต้นทางของ data_all และ readmit เก็บใน nullable provenance ของตัวเอง การอัปเกรดคง updated_at ของแถวเดิมและให้ fallback สำหรับ readmit เก่าที่ตรงเวลา UTC midnight กับ CSV บันทึกจำนวน fallback แยกต่างหาก
+- ประวัติยืนยันที่ไม่มี offset ใช้ Asia/Bangkok ตาม timezone ที่ PHP ตั้ง ค่า explicit offset ใช้ตาม source ผลจากการนำเข้าเดิมต้องตรวจ export ก่อนแก้ย้อนหลัง
+- กรณีแถวประวัติที่ต่างเพียง whitespace ใช้ occurrence ต่อ canonical hash เพื่อรักษาหลายเหตุการณ์และ rerun ได้
+- ฟิลด์ account.pass_login, metadata หอ 5 ฟิลด์ และชื่อย่อ wage_type_names มีเหตุผลที่อยู่ในสถานะ INTENTIONALLY_EXCLUDED ไม่เพิ่ม tb_month เป็นตารางเพราะแอปมีปฏิทินและลำดับปีงบแล้ว

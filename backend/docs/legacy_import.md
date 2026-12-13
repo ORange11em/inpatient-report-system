@@ -32,7 +32,7 @@ dump SQL ที่ได้รับไม่มีแถวใช้งาน�
 
 - `data_split_patient -> specialty_counts`: นำเข้าเฉพาะเวรบ่าย (`legacy_shift_id = 3`) 13 สาขา × ห้องสามัญ (`_n`) / ห้องพิเศษ (`_s`) รวม 26 ช่อง ต้องมีรายการเวรบ่ายของหอและวันนั้นอยู่แล้ว ห้ามเติม 0 แทนค่าว่าง (`blank_specialty_count_field`)
 - `pressure -> pressure_daily`: จับคู่หอและวันที่ (`ward`, `idate`) คงความต่างระหว่างเลข `0` (รวมกรณี `0/0`) กับค่าว่าง (`blank_pressure_field`)
-- `readmit -> readmission_monthly`: จับคู่หอและเดือนรายงาน `month1` (`YYYY-MM` -> วันแรกของเดือน) คง `idate` เดิมไว้เป็น provenance ใน `updated_at` (หากไม่มี `idate` จะบันทึก `readmit_idate_missing` ลง `legacy_import_issues`) และห้ามเติม 0 แทนค่าว่าง (`blank_readmit_field`)
+- `readmit -> readmission_monthly`: จับคู่หอและเดือนรายงาน `month1` (`YYYY-MM` -> วันแรกของเดือน) คง `idate` ใน `legacy_service_date` หลัง Alembic 0009 แยกจาก `updated_at` ที่อาจเปลี่ยนเมื่อแก้ข้อมูล (หากไม่มี `idate` จะบันทึก `readmit_idate_missing` ลง `legacy_import_issues`) และห้ามเติม 0 แทนค่าว่าง (`blank_readmit_field`)
 - `tb_news -> announcements`: จับคู่ `id` เดิมใน `legacy_key_map` แปลงสถานะ `1 -> published=true`, `0 -> published=false` จับคู่ `user_update` ผ่าน `--account-map` (`legacy_account_id,target_username`) เท่านั้น ห้ามย้ายรหัสผ่านจาก `account` และห้ามใช้ `--actor-username` ปลอมเป็นผู้ประกาศข่าวเดิม หากไม่มีผู้ประกาศหรือจับคู่ไม่ได้จะเก็บ `publisher_username = NULL` พร้อมบันทึก `news_publisher_missing` หรือ `legacy_account_unmapped` ลง `legacy_import_issues`
 
 ตัวอย่างคำสั่ง dry-run, apply และ reconcile:
@@ -74,7 +74,7 @@ From PowerShell in new-system/backend, set DATABASE_URL to a local development P
 
     .\.venv\Scripts\python.exe -m app.cli.import_legacy --source C:\path\to\copy\data_all.csv
 
-Review the JSON summary. To write only to the local development database (optionally passing `--account-map` to map `user_update` to `created_by`/`updated_by` and preserve `last_date` as `updated_at`):
+Review the JSON summary. To write only to the local development database (optionally passing `--account-map` to map `user_update` to `created_by`/`updated_by` and preserve `last_date` in `legacy_updated_at` and initialize `updated_at` for backward compatibility):
 
     .\.venv\Scripts\python.exe -m app.cli.import_legacy --source C:\path\to\copy\data_all.csv --account-map C:\path\to\copy\account-map.csv --apply --actor-username <admin-username>
 

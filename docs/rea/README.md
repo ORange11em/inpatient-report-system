@@ -23,3 +23,11 @@ Observed หมายถึงสิ่งที่เห็นในซอร�
 - [R13 อัตราการเกิดแผลกดทับ](reports/R13.md)
 - [R14 รายละเอียดแผลกดทับ](reports/R14.md)
 - [R15 อัตราการกลับมารักษาซ้ำ](reports/R15.md)
+
+## Phase 2 · ฐานข้อมูล
+
+- [สรุปเฟสและขอบเขตตรวจ](phases/PHASE-02-DATABASE.md) · [Mapping 106 ฟิลด์](DATABASE_MAPPING.md)
+- [Legacy schema](database/LEGACY_SCHEMA.md) · [Legacy dictionary](database/LEGACY_DATA_DICTIONARY.md) · [Legacy relationships](database/LEGACY_RELATIONSHIPS.md)
+- [Current schema](database/CURRENT_SCHEMA.md) · [Current dictionary](database/CURRENT_DATA_DICTIONARY.md) · [ER Diagram](database/ER_DIAGRAM.md)
+- [แถวเวร](database/DAILY_ENTRY_MAPPING.md) · [สาขา](database/SPECIALTY_MAPPING.md) · [ตัวชี้วัด](database/INDICATOR_MAPPING.md) · [บัญชีและสถานะ](database/USER_AND_STATUS_MAPPING.md)
+- [Database gaps](database/DATABASE_GAPS.md) · [Migration plan](database/MIGRATION_PLAN.md) · [Database test results](database/DATABASE_TEST_RESULTS.md)

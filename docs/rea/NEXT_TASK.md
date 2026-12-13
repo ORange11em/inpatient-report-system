@@ -1,3 +1,17 @@
+# ส่งต่องาน Phase 3
+
+เมื่อได้รับคำสั่งให้เริ่ม ให้ fetch สาขา `feature/rea-inpatient-migration` และตรวจ SHA ก่อนอ่าน [Phase 2](phases/PHASE-02-DATABASE.md), [Database gaps](database/DATABASE_GAPS.md) และ [กฎธุรกิจ](BUSINESS_RULES.md)
+
+1. ตรวจ `insert_data.php:14–100,180–197`, `edit_data.php:174–260` และ `manage_data.php:79–109` เทียบ `frontend/app/entries/page.js`, `lib/census.js`, `lib/entry-workspace.mjs`, `api.py` และ `schemas.py`
+2. ทดสอบด้วย fixture สมมติว่า **ยอดยกไป** หักจำหน่าย 5 ทาง ส่วน **วันนอน** เพิ่ม A&D แยก PT/NB เก็บผลดึก/เช้า/บ่าย, เวรที่ขาด, ข้ามวัน/เดือน, ย้อนกรอก, แก้รายการยืนยันแล้ว และเตียงจากรายการเวรล่าสุด
+3. ตรวจช่องประเภท 1–5 และ HN/RN/TN/PN/AID, สาขา/pressure เฉพาะบ่าย และ readmit ระดับหอ/เดือน ตรวจ empty/zero แยกจากข้อมูลขาด
+4. รันชุด `run_phase2_database_mapping.py` เพื่อปกป้อง provenance และ regression ของ import จากนั้นรัน backend unittest, frontend tests และ daily workflow บนฐานแยก
+
+กรณี R01/R03–R05 NB, R06/R08 ฐานเตียง และ R09 น้ำหนักตามช่องทางอยู่ในเฟสรายงาน ใช้ [แค็ตตาล็อกสูตร](FORMULA_CATALOG.md) เป็นแหล่งอ้างอิง
+
+<details>
+<summary>บันทึกส่งต่อจาก Phase 1</summary>
+
 # ส่งต่องาน Phase 2
 
 เมื่อได้รับคำสั่งให้เริ่ม Phase 2 ให้ sync `feature/rea-inpatient-migration` และตรวจ SHA กับ GitHub จากนั้นอ่าน `PROGRESS.md`, `MASTER_CHECKLIST.md`, `DECISIONS.md`, `FORMULA_CATALOG.md`, `phases/PHASE-01-ANALYSIS.md` และความต่างทั้งหมดใน `GAP_ANALYSIS.md`
@@ -8,3 +22,5 @@
 4. รัน backend unittest และ frontend unit ตาม baseline คาด 38 และ 50 ผ่านบน revision เดิม รัน `../.inpatient-rea/venv/bin/python codex/rea/check_productivity.py` คาด exit 1 และ R09 ต่าง 4/12 เพราะสูตรยังไม่อยู่ในขอบเขต Phase 2
 
 ผลและวิธีทำซ้ำของ Phase 1 อยู่ใน [TEST_RESULTS](TEST_RESULTS.md) และ [Known issues](KNOWN_ISSUES.md)
+
+</details>

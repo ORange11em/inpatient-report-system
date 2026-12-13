@@ -10,3 +10,10 @@
 | K06 | Excel R15 ชี้ไป R08 ใน PHP ส่วน XML ใหม่ออกตามชนิด R15 | DIFFERENT โดยรักษาชนิดที่ผู้ใช้เลือก |
 | K07 | ระบบ contentment อยู่ภายนอก และไฟล์ส่งออกข้อมูลย้อนหลังจากงานจริงอยู่นอกขอบเขต | UNVERIFIED |
 | K08 | ชุด integration ต้นทางมีพาธ Windows เช่น initdb.exe/XAMPP รอบนี้ใช้ Linux harness และ runtime ในพื้นที่ส่วนตัวเทียบได้ ผล PHP ยังใช้ PHP 8 และ shim ไม่ใช่การรับรอง runtime PHP 5/MySQL production | PARTIAL |
+
+## จาก Phase 2
+
+- ก่อน 0009 ถ้า source date เคยอยู่เฉพาะใน updated_at และถูกแก้ไปแล้ว ต้องใช้ export เดิมประกอบก่อนยืนยันวันที่
+- ตรวจชื่อหอที่เกิน 160 อักขระ, ตัวนับ NULL, เตียง 0, และ source key/address mapping ที่ไม่รู้จักด้วย inventory ก่อนนำเข้าจริง
+- Build ปกติยังติดการโหลด Google Fonts ใน Cloud ผล Webpack กับ fixture ผ่านและบันทึกแยกแล้ว
+- ความเข้ากันได้ฐาน MySQL จริงและการตรวจ browser rollout หลัง restore ยังไม่ยืนยันในรอบนี้ [รายละเอียด](database/DATABASE_TEST_RESULTS.md)

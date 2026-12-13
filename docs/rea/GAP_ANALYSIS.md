@@ -28,3 +28,7 @@ API ในตารางอยู่ใต้ `/api/v1` Stated parity ใช้
 | R13 | แผลกดทับอัตรา | pressure_rate.php:115–174,report/pressure_rate_r.php:64–121 | reports.py:170–175 | /reports/summary/pressure | DIFFERENT | 0/0 PHP จอ 0.00 ใหม่ null ตาม D08; 3/60 ตรง | P2 |
 | R14 | แผลกดทับรายละเอียด | report/pressure_detail.php:45–119 | reports.py:310–326 | /reports/summary/pressure-detail | MATCH | แถววันที่ขาด/ศูนย์/อธิกสุรทินตรงหลักฐานข้อมูล ไม่มี Excel PHP เฉพาะ | P2 |
 | R15 | รีแอดมิต Excel | readmit_rate.php:70,116–166; report/readmit_rate_r.php | lib/report-view.mjs:122–139, reports.py:175–176 | /reports/summary/readmission | DIFFERENT | PHP Excel เปิด bed-rate; UI ใหม่ออก readmission ค่าแจกรายหอ/รวมตามสูตร | P1 |
+
+## เพิ่มเติมจาก Phase 2
+
+[Database gaps DB01–DB13](database/DATABASE_GAPS.md) บันทึกหลักฐานระดับ schema และ importer แก้ 6 กลุ่ม ได้แก่ provenance ของ data_all/readmit, timezone และ occurrence ของประวัติยืนยัน, หัวข่าวที่เกิน 240, ดัชนี crosswalk และ reason code ข้อจำกัด late provenance, NULL ตัวนับ, คีย์ซ้ำและฐานเตียงย้อนหลังรอตรวจ staged export ตามเฟสงาน

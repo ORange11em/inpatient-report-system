@@ -1,5 +1,23 @@
 # ความคืบหน้า
 
+## สถานะปัจจุบัน · Phase 2 เสร็จตามขอบเขตทดสอบ
+
+| Subphase | Completed Tables / Fields | ผล / สิ่งที่เหลือ |
+|---|---|---|
+| 2.1–2.2 | Legacy 10/106; PostgreSQL 17/146 หลัง migration | dictionary, DDL, ORM, constraints และความสัมพันธ์ตรวจแล้ว |
+| 2.3–2.7 | 106 mapping rows; map 99; excluded 7; missing 0 | จับคู่คีย์ หอ เวร สถานะ เวลา บัญชี และ 26 ช่องสาขา |
+| 2.8–2.9 | DB01–DB13 และ revision 0009 | แก้ DB01–DB06; สรุปข้อควรตรวจต่อใน DATABASE_GAPS |
+| 2.10 | test databases แยก fresh/upgrade และ synthetic import | 38 backend, 50 frontend, 683 HTTP/workflow; build ปกติ BLOCKED ที่ font |
+
+- Current Phase 2 และ Current Subphase 2.10 ตรวจรับเสร็จ Phase 3 รอคำสั่ง
+- Current Branch `feature/rea-inpatient-migration`; verified remote ก่อนเริ่ม Phase 2 ที่ `0acf1ab27a6b744a29c40262392c161d89897c43`
+- Modified Files ดู [Phase 2](phases/PHASE-02-DATABASE.md) และ [CHANGELOG](CHANGELOG.md)
+- Remaining Issues วันที่ต้นทางของแถวเก่าที่ไม่มีหลักฐาน, หอ/เวร/บัญชีที่ต้องกระทบกับ export จริง, หัวข้อรายงานค้างจาก Phase 1
+- Next Task [ตรวจงานประจำวัน Phase 3](NEXT_TASK.md)
+
+<details>
+<summary>บันทึก Phase 1 และจุดเริ่ม Phase 2</summary>
+
 - Current Phase: 1 งานวิเคราะห์เสร็จและบันทึกข้อจำกัด Phase 2 รอคำสั่ง
 - Current Report: R01–R15 ตรวจเส้นทาง สูตร และผลตามช่องทางแล้ว
 - Current Branch: `feature/rea-inpatient-migration`
@@ -11,3 +29,10 @@
 - Remaining Issues: ตัวอย่าง NB, R09, ฐานเตียงและชุดแสดงค่า 0/NULL ใน [ช่องว่าง](GAP_ANALYSIS.md)
 - Blocked Items: เอกสาร R09 แบบเต็มจาก PHP, ผลระบบ contentment จริง และการเทียบข้อมูลย้อนหลังจริง
 - Next Task: [Phase 2 จับคู่และทดสอบความถูกต้องของข้อมูล](NEXT_TASK.md)
+
+## Phase 2 · 2.1 สำรวจ DDL และความสัมพันธ์
+
+ตรวจ DDL 10 ตารางจาก PHP revision เดิม เทียบเส้นทางอ่านเขียนและระดับข้อมูล เริ่มพจนานุกรมรายฟิลด์ใน `database/` ตรวจ PostgreSQL head 0008 แล้วพบ index ที่ migration สร้างแต่ ORM ไม่ประกาศ งานถัดไปคือเทียบทุกฟิลด์และยืนยันช่องว่างด้วยฐานสมมติ
+
+
+</details>
