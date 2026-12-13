@@ -10,7 +10,7 @@ import { Button, Card, ConfirmDialog, EmptyState, InfoCallout, Legend, PageHeade
 import { EntryContextBar } from "@/components/entries/EntryContextBar";
 import { EntryFieldRow, EntryFlowSummary, EntryFocusControls, EntryLayout, EntrySection, revealInvalidField } from "@/components/entries/EntryLayout";
 import { formatThaiDate, formatThaiMonth, formatThaiNumber, formatThaiTime, todayISO } from "@/lib/thai-date.mjs";
-import { entryReview } from "@/lib/entry-workspace.mjs";
+import { entryReview, pressureChange } from "@/lib/entry-workspace.mjs";
 import { monthlyFieldLabels } from "@/lib/indicator-view.mjs";
 import { useEntryEditing } from "@/components/entries/useEntryEditing";
 import { EntryDraftNotice, EntryReview, EntrySavedBanner, EntrySaveSummary } from "@/components/entries/EntryReview";
@@ -77,8 +77,8 @@ function initialValues(context) {
   values.amount_bed = (entry ? entry.amount_bed : context.amount_bed) ?? "";
   for (const category of ["n", "s"]) for (const code of specialties) values[code + ":" + category] = 0;
   for (const item of entry?.specialties || []) values[item.specialty_code + ":" + item.category_code] = item.count_value;
-  values.stage2_4_cases = context.pressure?.stage2_4_cases ?? 0;
-  values.at_risk_patient_days = context.pressure?.at_risk_patient_days ?? 0;
+  values.stage2_4_cases = context.pressure?.stage2_4_cases ?? "";
+  values.at_risk_patient_days = context.pressure?.at_risk_patient_days ?? "";
   values.readmit_count = context.readmission?.readmit_count ?? "";
   values.discharge_count = context.readmission?.discharge_count ?? "";
   return values;
@@ -106,6 +106,7 @@ export default function EntriesPage() {
   const readonly = !ward?.can_write || entry?.status === "confirmed";
   const editing = useEntryEditing({ userId: user?.id, selection, context, values, setValues, setDirty, readonly, busy, initialValues, select, open, error });
   const review = entryReview(values);
+  const pressure = afternoon && context ? pressureChange(values, context.pressure) : undefined;
   const monthlyLabels = monthlyFieldLabels(selection.service_date);
   const relatedHref = "/indicators?" + new URLSearchParams({ ward: selection.ward_id, date: selection.service_date, month: selection.service_date.slice(0, 7) });
   const nextShift = shifts.filter(item => item.is_active && item.display_order > shift?.display_order).sort((a, b) => a.display_order - b.display_order)[0];
@@ -222,6 +223,10 @@ export default function EntriesPage() {
       setError("กรุณากรอกจำนวนผู้ป่วยทั้งสองช่องในส่วนการกลับมารักษาซ้ำ ระบุ 0 ได้เมื่อไม่มีผู้ป่วย");
       return;
     }
+    if (pressure === null) {
+      setError("กรุณากรอกข้อมูลแผลกดทับทั้งสองช่อง ระบุ 0 ได้เมื่อไม่มีผู้ป่วย");
+      return;
+    }
     setConfirmKind("save");
   }
 
@@ -233,7 +238,10 @@ export default function EntriesPage() {
       body.specialties = specialties.flatMap(code => ["n", "s"].map(category => ({
         specialty_code: code, category_code: category, count_value: Number(values[code + ":" + category])
       })));
-      body.pressure = { stage2_4_cases: Number(values.stage2_4_cases), at_risk_patient_days: Number(values.at_risk_patient_days) };
+      if (pressure) {
+        body.pressure = pressure;
+        if (!entry && context.pressure) body.previous_pressure = context.pressure;
+      }
     }
     if (hasReadmit && (Number(values.readmit_count) !== context.readmission?.readmit_count ||
         Number(values.discharge_count) !== context.readmission?.discharge_count)) {
@@ -292,7 +300,7 @@ export default function EntriesPage() {
       {readonly && <InfoCallout title="อ่านอย่างเดียว">{entry?.status === "confirmed" ? "รายการนี้ยืนยันแล้ว จึงแก้ไขข้อมูลไม่ได้" : "บัญชีนี้ไม่มีสิทธิ์บันทึกหรือแก้ไขข้อมูลในหอผู้ป่วยนี้"}</InfoCallout>}
       {entry && <EntryActivity key={entry.id} entry={entry} />}
       <EntryReview review={review} formRef={editing.formRef} />
-      {afternoon && !readonly && !context.pressure && <InfoCallout tone="warning" title="อย่าลืมบันทึกข้อมูลแผลกดทับของวันนี้"><p>กรอกในส่วนแผลกดทับด้านล่าง ข้อมูลนี้ใช้ร่วมกับหน้าตัวชี้วัดเสริม</p><a href={relatedHref} className="ui-button ui-button--secondary">ไปหน้าตัวชี้วัดเสริม</a></InfoCallout>}
+      {afternoon && !readonly && !context.pressure && <InfoCallout tone="warning" title="อย่าลืมบันทึกข้อมูลแผลกดทับของวันนี้"><p>เว้นว่างทั้งสองช่องหากยังไม่มีข้อมูล ระบุ 0 เมื่อตรวจแล้วว่าไม่มี ข้อมูลนี้ใช้ร่วมกับหน้าตัวชี้วัดเสริม</p><a href={relatedHref} className="ui-button ui-button--secondary">ไปหน้าตัวชี้วัดเสริม</a></InfoCallout>}
       <EntrySavedBanner lastSavedAt={editing.lastSavedAt} isDirty={editing.isDirty} nextEntryHref={nextEntryHref} onSelectNext={() => setContextRequest(value => value + 1)} />
       <details className="entry-legend"><summary>คำอธิบายช่องข้อมูล</summary><Legend items={[{ label: "PT / NB", description: "แยกช่องตามกลุ่มข้อมูล" }, { label: "ประเภทผู้ป่วย", description: "เรียง 5 → 1" }, { label: "เจ้าหน้าที่", description: staff.join(" · ") }]} /></details>
       <fieldset className="plain-fields entry-fields" disabled={readonly || busy}><div className="entry-sections">
@@ -307,7 +315,7 @@ export default function EntriesPage() {
         </div>
         {afternoon && <>
           <EntrySection number="8" title="การให้บริการผู้ป่วยในแต่ละสาขา" description="แยกห้องสามัญและห้องพิเศษตามรหัสสาขาในแบบรายงาน" className="entry-specialties" summary="เฉพาะเวรบ่าย"><p className="entry-patient-days">วันนอนผู้ป่วย {groups.map(group => <strong key={group}>{group.toUpperCase()} {formatThaiNumber(patientDays(values, group))}</strong>)}</p><div className="entry-specialty-rows">{specialties.map(code => <EntryFieldRow key={code} label={code.toUpperCase().replace("_", " ")} captions={["สามัญ", "พิเศษ"]}>{[["n", "สามัญ"], ["s", "พิเศษ"]].map(([category, label]) => input(`${code}:${category}`, `${code.toUpperCase()} ห้อง${label}`))}</EntryFieldRow>)}</div></EntrySection>
-          <EntrySection number="9" title="แผลกดทับประจำวัน" summary="เฉพาะเวรบ่าย" className="entry-pressure"><div className="entry-two-fields"><label className="ui-field"><span>จำนวนครั้งระดับ 2–4</span>{input("stage2_4_cases", "จำนวนครั้งแผลกดทับ")}</label><label className="ui-field"><span>วันนอนรวมของผู้ป่วยเสี่ยง</span>{input("at_risk_patient_days", "วันนอนผู้ป่วยเสี่ยง")}</label></div></EntrySection>
+          <EntrySection number="9" title="แผลกดทับประจำวัน" summary="เฉพาะเวรบ่าย" className="entry-pressure"><div className="entry-two-fields"><label className="ui-field"><span>จำนวนครั้งระดับ 2–4</span>{input("stage2_4_cases", "จำนวนครั้งแผลกดทับ", 0, false, "ยังไม่บันทึก")}</label><label className="ui-field"><span>วันนอนรวมของผู้ป่วยเสี่ยง</span>{input("at_risk_patient_days", "วันนอนผู้ป่วยเสี่ยง", 0, false, "ยังไม่บันทึก")}</label></div></EntrySection>
         </>}
         <EntrySection collapsible number={afternoon ? "10" : "8"} title="ข้อมูลรายเดือน (ใช้ร่วมกันทั้งเดือน)" summary={`${formatThaiMonth(selection.service_date)} · ${editing.changed.some(key => ["readmit_count", "discharge_count"].includes(key)) ? "มีการแก้ไขรายเดือน" : context.readmission ? "มีข้อมูลเดือนนี้แล้ว" : "ยังไม่มีข้อมูลเดือนนี้"}`} className="entry-monthly"><InfoCallout title="ลงข้อมูลเดือนละครั้ง">ข้อมูลส่วนนี้ใช้ร่วมกันทั้งเดือนของหอผู้ป่วย การแก้ไขมีผลต่อข้อมูลรายเดือนเดียวกัน</InfoCallout><div className="entry-two-fields"><label className="ui-field"><span>{monthlyLabels.readmit_count}</span>{input("readmit_count", monthlyLabels.readmit_count, 0, false, "เว้นว่างได้หากยังไม่บันทึก")}</label><label className="ui-field"><span>{monthlyLabels.discharge_count}</span>{input("discharge_count", monthlyLabels.discharge_count, 0, false, "เว้นว่างได้หากยังไม่บันทึก")}</label></div><a className="ui-button ui-button--ghost" href={relatedHref}>เปิดข้อมูลเดือนเดียวกันในหน้าตัวชี้วัดเสริม</a></EntrySection>
       </div></fieldset>

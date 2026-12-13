@@ -1,8 +1,8 @@
 from datetime import date, datetime
-from typing import Literal
+from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, field_validator, model_validator
 
 from app.models import ANNOUNCEMENT_TITLE_MAX_LENGTH
 from app.security import PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH, validate_password_policy
@@ -212,10 +212,22 @@ class EntryIndicators(StrictModel):
     previous_readmission: ReadmissionUpdate | None = None
 
 
+def require_iso_calendar_date(value):
+    if type(value) is date:
+        return value
+    if not isinstance(value, str) or len(value) != 10 or value[4] != "-" or value[7] != "-":
+        raise ValueError("service_date must use Gregorian YYYY-MM-DD")
+    return value
+
+
+EntryDate = Annotated[date, BeforeValidator(require_iso_calendar_date)]
+
+
 class DailyEntryCreate(EntryIndicators):
+    previous_pressure: PressureUpdate | None = None
     ward_id: UUID
-    service_date: date
-    shift_type_id: int = Field(gt=0)
+    service_date: EntryDate
+    shift_type_id: int = Field(gt=0, le=2147483647)
     amount_bed: int = Field(gt=0, le=2147483647)
     pt_on: int = Field(default=0, ge=0, le=2147483647)
     pt_in: int = Field(default=0, ge=0, le=2147483647)
@@ -252,13 +264,6 @@ class DailyEntryCreate(EntryIndicators):
     def reject_boolean_numbers(cls, value):
         if isinstance(value, bool):
             raise ValueError("boolean is not a valid integer count")
-        return value
-
-    @field_validator("service_date", mode="before")
-    @classmethod
-    def require_iso_calendar_date(cls, value):
-        if isinstance(value, str) and (len(value) != 10 or value[4] != "-" or value[7] != "-"):
-            raise ValueError("service_date must use Gregorian YYYY-MM-DD")
         return value
 
 
@@ -309,7 +314,7 @@ class DailyEntryPatch(EntryIndicators):
             null_fields = [name for name in COUNTER_FIELDS if name in values and values[name] is None]
             if null_fields:
                 raise ValueError("counter fields cannot be null")
-            if not any(name in values for name in (*COUNTER_FIELDS, "amount_bed", "specialties", "pressure", "readmission")):
+            if not any(values.get(name) is not None for name in (*COUNTER_FIELDS, "amount_bed", "specialties", "pressure", "readmission")):
                 raise ValueError("at least one field must be updated")
         return values
 

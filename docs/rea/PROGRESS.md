@@ -46,3 +46,9 @@ REA 7.1.0 ผ่าน 7 ไฟล์ PHP CLI ผ่าน 13 นิพจน์
 ### จุดตรวจสูตร 3.3–3.5 และ 3.14
 
 ตรวจ remote 352768c แล้ว เพิ่ม backend/tests/daily_formula_cases.json, test_daily_formulas.py และ frontend/tests/daily-formulas.test.mjs ใช้ตัวอย่างอิสระ 13 ชุดสลับสองกลุ่ม ตรวจ PHP เฉพาะนิพจน์เพิ่มและแก้ 26 ครั้ง และ JavaScript แยกสองหน้าในฟอร์มจำลอง ทดสอบ Python 1 ชุดย่อย 26 กรณีและ Node 14 ผ่าน เหลือทดสอบการเลือกต้นทางจริง 20 กรณีกับ PostgreSQL
+
+### จุดตรวจ 3.13–3.16
+
+ตรวจ remote f0cb1ec แล้ว ก่อนแก้ S1 ข้อมูลเหลือ 1/26 ช่อง การแก้เดือนโดยไม่ส่งค่าต้นทางได้ 200 และ PATCH ที่มีเฉพาะส่วนเสริม NULL เพิ่มรุ่นโดยไม่เปลี่ยนข้อมูล แก้ใน backend/app/api.py, schemas.py, frontend/app/entries และ indicators, lib/api.js, entry-workspace.mjs พร้อม daily-formulas.test.mjs
+
+ผลหลังแก้ 39 backend, 65 frontend, 683 workflow ผ่าน การอ่านกลับ 28+26+4 ค่าตรงกัน PostgreSQL ตรวจการเขียนจากสองบัญชีและ rollback ผ่าน ตรวจ Phase 2 ผ่าน Build ใช้ฟอนต์ในเครื่อง รายงานยังต่าง 6 ค่าเดิม เตรียมเก็บชุดทดสอบและผลตรวจรับ
