@@ -72,6 +72,7 @@ from app.schemas import (
     UserRolesUpdate,
     WardCreate,
     WardOut,
+    WardStatusUpdate,
 )
 from app.security import (
     constant_time_match,
@@ -493,9 +494,12 @@ async def remove_news(news_id: UUID, version: int, db: Annotated[AsyncSession, D
 async def list_wards(
     db: Annotated[AsyncSession, Depends(get_db_session)],
     current: Annotated[tuple[User, AuthSession], Depends(get_current)],
+    include_inactive: bool = False,
 ):
     user, _ = current
-    query = select(Ward).where(Ward.is_active.is_(True)).order_by(Ward.code)
+    query = select(Ward).order_by(Ward.code)
+    if not include_inactive:
+        query = query.where(Ward.is_active.is_(True))
     admin = await is_system_admin(db, user.id)
     writable = set()
     if not admin:
@@ -503,7 +507,7 @@ async def list_wards(
         query = query.where(Ward.id.in_([r.ward_id for r in roles]))
         writable = {r.ward_id for r in roles if r.role_code == "ward_recorder"}
     wards = (await db.execute(query)).scalars()
-    return [WardOut.model_validate(w).model_copy(update={"can_write": admin or w.id in writable}) for w in wards]
+    return [WardOut.model_validate(w).model_copy(update={"can_write": w.is_active and (admin or w.id in writable)}) for w in wards]
 
 
 @router.post("/wards", response_model=WardOut, status_code=201, dependencies=[Depends(require_csrf)])
@@ -521,6 +525,21 @@ async def create_ward(
         raise HTTPException(status_code=409, detail="ward_code_already_exists")
     await db.refresh(ward)
     return ward
+
+
+@router.patch("/wards/{ward_id}", response_model=WardOut, dependencies=[Depends(require_csrf)])
+async def update_ward_status(
+    ward_id: UUID,
+    payload: WardStatusUpdate,
+    db: Annotated[AsyncSession, Depends(get_db_session)],
+    _: Annotated[User, Depends(require_admin)],
+):
+    ward = await db.scalar(select(Ward).where(Ward.id == ward_id).with_for_update())
+    if ward is None:
+        raise HTTPException(status_code=404, detail="ward_not_found_or_inactive")
+    ward.is_active = payload.is_active
+    await db.commit()
+    return WardOut.model_validate(ward).model_copy(update={"can_write": ward.is_active})
 
 
 @router.get("/shifts", response_model=list[ShiftOut])
@@ -716,13 +735,15 @@ async def pending_count(db: Annotated[AsyncSession, Depends(get_db_session)],
 
 
 async def scope_entry_history(query, db: AsyncSession, user: User, ward_id: UUID | None,
-                              date_from: date | None, date_to: date | None):
+                              date_from: date | None, date_to: date | None, shift_type_id: int | None = None):
     if ward_id:
         await ensure_ward_read(db, user.id, ward_id)
         query = query.where(DailyEntry.ward_id == ward_id)
     elif not await is_system_admin(db, user.id):
         allowed_wards = select(UserWardRole.ward_id).where(UserWardRole.user_id == user.id)
         query = query.where(DailyEntry.ward_id.in_(allowed_wards))
+    if shift_type_id is not None:
+        query = query.where(DailyEntry.shift_type_id == shift_type_id)
     if date_from:
         query = query.where(DailyEntry.service_date >= date_from)
     if date_to:
@@ -739,9 +760,10 @@ async def entry_status_counts(
     ward_id: UUID | None = None,
     date_from: date | None = None,
     date_to: date | None = None,
+    shift_type_id: int | None = Query(default=None, gt=0, le=2147483647),
 ):
     query = select(DailyEntry.status, func.count()).group_by(DailyEntry.status)
-    query = await scope_entry_history(query, db, current[0], ward_id, date_from, date_to)
+    query = await scope_entry_history(query, db, current[0], ward_id, date_from, date_to, shift_type_id)
     totals = dict((await db.execute(query)).all())
     return {"all": sum(totals.values()), "unconfirmed": totals.get("unconfirmed", 0), "confirmed": totals.get("confirmed", 0)}
 
@@ -753,11 +775,12 @@ async def list_entries(
     ward_id: UUID | None = None,
     date_from: date | None = None,
     date_to: date | None = None,
+    shift_type_id: int | None = Query(default=None, gt=0, le=2147483647),
     entry_status: str | None = Query(default=None, alias="status", pattern="^(unconfirmed|confirmed)$"),
     limit: int = Query(default=100, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
 ):
-    query = await scope_entry_history(select(DailyEntry), db, current[0], ward_id, date_from, date_to)
+    query = await scope_entry_history(select(DailyEntry), db, current[0], ward_id, date_from, date_to, shift_type_id)
     query = query.order_by(DailyEntry.service_date.desc(), DailyEntry.shift_type_id, DailyEntry.ward_id).limit(limit).offset(offset)
     if entry_status:
         query = query.where(DailyEntry.status == entry_status)
@@ -782,7 +805,7 @@ async def create_entry(
     db.add(item)
     try:
         await db.flush()
-        db.add(SubmissionEvent(entry_id=item.id, actor_id=user.id, action_code="created", to_status="unconfirmed"))
+        db.add(SubmissionEvent(entry_id=item.id, actor_id=user.id, occurred_at=func.clock_timestamp(), action_code="created", to_status="unconfirmed"))
         await save_entry_supplements(db, item, shift, payload, user.id)
         await db.commit()
     except IntegrityError:
@@ -862,7 +885,7 @@ async def patch_entry(
         setattr(item, name, value)
     item.version += 1
     item.updated_by = user.id
-    db.add(SubmissionEvent(entry_id=item.id, actor_id=user.id, action_code="updated", from_status=item.status, to_status=item.status))
+    db.add(SubmissionEvent(entry_id=item.id, actor_id=user.id, occurred_at=func.clock_timestamp(), action_code="updated", from_status=item.status, to_status=item.status))
     shift = await db.get(ShiftType, item.shift_type_id)
     await save_entry_supplements(db, item, shift, payload, user.id)
     await db.commit()
@@ -878,16 +901,17 @@ async def confirm_entry(
     current: Annotated[tuple[User, AuthSession], Depends(get_current)],
 ):
     user, _ = current
-    item = await db.scalar(select(DailyEntry).where(DailyEntry.id == entry_id).with_for_update())
-    if not item:
+    ward_id = await db.scalar(select(DailyEntry.ward_id).where(DailyEntry.id == entry_id))
+    if ward_id is None:
         raise HTTPException(status_code=404, detail="entry_not_found")
-    await ensure_ward_write(db, user.id, item.ward_id)
+    await lock_active_ward_for_write(db, user.id, ward_id)
+    item = await db.scalar(select(DailyEntry).where(DailyEntry.id == entry_id).with_for_update())
     if item.status != "unconfirmed" or item.version != payload.expected_version:
         raise HTTPException(status_code=409, detail="entry_state_or_version_conflict")
     item.status = "confirmed"
     item.version += 1
     item.updated_by = user.id
-    db.add(SubmissionEvent(entry_id=item.id, actor_id=user.id, action_code="confirmed", from_status="unconfirmed", to_status="confirmed"))
+    db.add(SubmissionEvent(entry_id=item.id, actor_id=user.id, occurred_at=func.clock_timestamp(), action_code="confirmed", from_status="unconfirmed", to_status="confirmed"))
     await db.commit()
     await db.refresh(item)
     return await serialize_entry(db, item)
@@ -900,9 +924,11 @@ async def return_entry(
     db: Annotated[AsyncSession, Depends(get_db_session)],
     admin_user: Annotated[User, Depends(require_admin)],
 ):
-    item = await db.scalar(select(DailyEntry).where(DailyEntry.id == entry_id).with_for_update())
-    if not item:
+    ward_id = await db.scalar(select(DailyEntry.ward_id).where(DailyEntry.id == entry_id))
+    if ward_id is None:
         raise HTTPException(status_code=404, detail="entry_not_found")
+    await lock_active_ward_for_write(db, admin_user.id, ward_id)
+    item = await db.scalar(select(DailyEntry).where(DailyEntry.id == entry_id).with_for_update())
     if item.status != "confirmed" or item.version != payload.expected_version:
         raise HTTPException(status_code=409, detail="entry_state_or_version_conflict")
     item.status = "unconfirmed"
@@ -911,6 +937,7 @@ async def return_entry(
     db.add(SubmissionEvent(
         entry_id=item.id,
         actor_id=admin_user.id,
+        occurred_at=func.clock_timestamp(),
         action_code="returned",
         from_status="confirmed",
         to_status="unconfirmed",
@@ -1105,7 +1132,7 @@ async def update_pressure(
     await save_counts(db, PressureDaily, key, payload, user.id)
     entry.version += 1
     entry.updated_by = user.id
-    db.add(SubmissionEvent(entry_id=entry.id, actor_id=user.id, action_code="updated", from_status=entry.status, to_status=entry.status))
+    db.add(SubmissionEvent(entry_id=entry.id, actor_id=user.id, occurred_at=func.clock_timestamp(), action_code="updated", from_status=entry.status, to_status=entry.status))
     await db.commit()
     return Response(status_code=204)
 

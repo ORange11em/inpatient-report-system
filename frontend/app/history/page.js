@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { AppShell } from "@/components/AppShell";
 import { addDaysISO, formatThaiDate, formatThaiNumber, parseISODate, todayISO } from "@/lib/thai-date.mjs";
 import { useAuth } from "@/components/AuthProvider";
@@ -13,9 +14,14 @@ import { historyStatusCountsPath } from "@/lib/history-view.mjs";
 import "@/styles/history.css";
 
 const pageSize = 50;
-const defaults = pending => ({ ward_id: "", date_from: pending ? "" : todayISO().slice(0, 7) + "-01", date_to: pending ? "" : todayISO(), status: pending ? "unconfirmed" : "" });
+const defaults = pending => ({ ward_id: "", shift_type_id: "", date_from: pending ? "" : todayISO().slice(0, 7) + "-01", date_to: pending ? "" : todayISO(), status: pending ? "unconfirmed" : "" });
 
 export default function HistoryPage() {
+  return <Suspense fallback={<Skeleton label="กำลังโหลดรายการข้อมูล" lines={6} />}><HistoryWorkspace /></Suspense>;
+}
+
+function HistoryWorkspace() {
+  const locationSearch = useSearchParams().toString();
   const { user, csrfToken } = useAuth();
   const [wards, setWards] = useState([]);
   const [shifts, setShifts] = useState([]);
@@ -61,20 +67,37 @@ export default function HistoryPage() {
   useEffect(() => {
     let active = true;
     setCatalogBusy(true); setCatalogError("");
-    Promise.all([apiRequest("/wards"), apiRequest("/shifts?include_inactive=true")]).then(([w,s]) => { if (active) { setWards(w); setShifts(s); } })
+    Promise.all([apiRequest("/wards?include_inactive=true"), apiRequest("/shifts?include_inactive=true")]).then(([w,s]) => { if (active) { setWards(w); setShifts(s); } })
       .catch(e => { if (active) setCatalogError(getErrorMessage(e)); }).finally(() => { if (active) setCatalogBusy(false); });
     return () => { active = false; };
   }, [catalogRetry]);
   useEffect(() => {
-    const query = new URLSearchParams(window.location.search);
+    const query = new URLSearchParams(locationSearch);
     const pending = query.get("status") === "unconfirmed";
     const initial = defaults(pending);
     if (["confirmed", "unconfirmed"].includes(query.get("status"))) initial.status = query.get("status");
     if (query.has("ward_id")) initial.ward_id = query.get("ward_id");
-    for (const key of ["date_from", "date_to"]) if (query.has(key) && (query.get(key) === "" || parseISODate(query.get(key)))) initial[key] = query.get(key);
-    setPendingView(pending); setFilters(initial);
-    if (pending) load(initial, 0);
-  }, []);
+    const shift = query.get("shift_type_id");
+    if (shift && /^[1-9]\d*$/.test(shift) && Number(shift) <= 2147483647) initial.shift_type_id = shift;
+    for (const key of ["date_from", "date_to"]) {
+      if (query.has(key) && (query.get(key) === "" || parseISODate(query.get(key)))) initial[key] = query.get(key);
+    }
+    setPendingView(pending);
+    setFilters(initial);
+    setInspected(null);
+    setOperation(null);
+    setNotice("");
+    window.dispatchEvent(new Event("inpatient-navigation-changed"));
+    if (locationSearch) load(initial, 0);
+    else {
+      latestSearch.current++;
+      setApplied(null);
+      setCounts(null);
+      setRows([]);
+      setBusy(false);
+      setError("");
+    }
+  }, [locationSearch]);
 
   function change(key, value) { setFilters(f => ({ ...f, [key]:value })); }
   async function action(row, confirm, providedReason = "") {
@@ -99,14 +122,20 @@ export default function HistoryPage() {
     if (next.date_from && next.date_to && next.date_from > next.date_to) { setError("วันสิ้นสุดต้องไม่อยู่ก่อนวันเริ่มต้น กรุณาตรวจสอบช่วงวันที่"); return; }
     setFilters(next); setPendingView(next.status === "unconfirmed"); setNotice("");
     const url = new URL(window.location.href);
-    for (const key of ["ward_id", "date_from", "date_to", "status"]) { if (next[key]) url.searchParams.set(key, next[key]); else url.searchParams.delete(key); }
-    window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
-    window.dispatchEvent(new PopStateEvent("popstate"));
-    load(next, 0);
+    const previous = url.search;
+    for (const key of ["ward_id", "shift_type_id", "status"]) {
+      if (next[key]) url.searchParams.set(key, next[key]);
+      else url.searchParams.delete(key);
+    }
+    url.searchParams.set("date_from", next.date_from);
+    url.searchParams.set("date_to", next.date_to);
+    if (url.search === previous) load(next, 0);
+    else window.history.replaceState(null, "", url.pathname + url.search + url.hash);
   }
   const reset = () => apply(defaults(pendingView));
   const chips = applied ? [
     ...(applied.ward_id ? [{ label: wards.find(ward => ward.id === applied.ward_id)?.name || "หอผู้ป่วยที่เลือก", onRemove: () => apply({ ...applied, ward_id: "" }) }] : []),
+    ...(applied.shift_type_id ? [{ label: shifts.find(shift => String(shift.id) === applied.shift_type_id)?.display_name || "เวรที่เลือก", onRemove: () => apply({ ...applied, shift_type_id: "" }) }] : []),
     ...(applied.date_from || applied.date_to ? [{ label: `${applied.date_from ? formatThaiDate(applied.date_from) : "ทุกวันก่อนหน้า"} – ${applied.date_to ? formatThaiDate(applied.date_to) : "ทุกวันถัดไป"}`, onRemove: () => apply({ ...applied, date_from: "", date_to: "" }) }] : []),
     ...(applied.status ? [{ label: applied.status === "unconfirmed" ? "รอยืนยัน" : "ยืนยันแล้ว", onRemove: () => apply({ ...applied, status: "" }) }] : []),
   ] : [];
@@ -121,6 +150,8 @@ export default function HistoryPage() {
     <Card className="history-filters"><FilterBar chips={chips} onApply={() => apply()} onReset={reset} loading={busy || catalogBusy} applyLabel="ค้นหารายการ">
       <Select label="หอผู้ป่วย" value={filters.ward_id} disabled={busy || catalogBusy} options={[{ value: "", label: "ทุกหอที่มีสิทธิ์" }, ...wards.map(ward => ({ value: ward.id, label: ward.name }))]} onChange={event => change("ward_id", event.target.value)} />
       <DateRangePicker compact label="ช่วงวันที่" value={{ from: filters.date_from, to: filters.date_to }} disabled={busy || catalogBusy} onChange={value => setFilters(old => ({ ...old, date_from: value.from, date_to: value.to }))} />
+      <Select label="เวร" value={filters.shift_type_id} onChange={event => change("shift_type_id", event.target.value)}
+        disabled={busy} options={[{ value: "", label: "ทุกเวร" }, ...shifts.map(shift => ({ value: String(shift.id), label: shift.display_name }))]} />
       <Select label="สถานะข้อมูล" value={filters.status} disabled={busy} options={[{ value: "", label: "ทั้งหมด" }, { value: "unconfirmed", label: "รอยืนยัน" }, { value: "confirmed", label: "ยืนยันแล้ว" }]} onChange={event => change("status", event.target.value)} />
     </FilterBar>{changed && <p className="ui-field-hint history-filter-hint">ตัวกรองมีการเปลี่ยนแปลง กดค้นหารายการเพื่อแสดงผลใหม่</p>}</Card>
     {catalogError && <Card><ErrorState title="โหลดรายชื่อหอผู้ป่วยหรือเวรไม่สำเร็จ" description={catalogError.replaceAll("ward", "หอผู้ป่วย")} onRetry={() => setCatalogRetry(value => value + 1)} /></Card>}

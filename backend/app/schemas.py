@@ -12,13 +12,22 @@ class StrictModel(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
-class AnnouncementInput(StrictModel):
+class AnnouncementFields(StrictModel):
     title: str = Field(min_length=1, max_length=ANNOUNCEMENT_TITLE_MAX_LENGTH)
     body: str = Field(min_length=1)
     published: bool = False
 
 
-class AnnouncementOut(AnnouncementInput):
+class AnnouncementInput(AnnouncementFields):
+    @field_validator("title", "body")
+    @classmethod
+    def reject_blank_text(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("announcement text cannot be blank")
+        return value
+
+
+class AnnouncementOut(AnnouncementFields):
     model_config = ConfigDict(from_attributes=True)
     id: UUID
     version: int
@@ -58,7 +67,7 @@ class WardCreate(StrictModel):
             raise ValueError("value cannot be blank")
         return value.strip()
 
-    @field_validator("short_name", mode="before")
+    @field_validator("short_name", "legacy_code", mode="before")
     @classmethod
     def normalize_optional_short_name(cls, value):
         if value is None:
@@ -67,6 +76,10 @@ class WardCreate(StrictModel):
             cleaned = value.strip()
             return cleaned or None
         return value
+
+
+class WardStatusUpdate(StrictModel):
+    is_active: bool = Field(strict=True)
 
 
 class WardOut(BaseModel):
@@ -106,7 +119,7 @@ class ShiftPatch(StrictModel):
     display_order: int | None = Field(default=None, ge=0, le=32767)
     is_active: bool | None = None
 
-    @field_validator("display_name", "display_order")
+    @field_validator("display_name", "display_order", "is_active")
     @classmethod
     def reject_null_updates(cls, value):
         if value is None:

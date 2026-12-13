@@ -1,3 +1,5 @@
+export const SESSION_EXPIRED_EVENT = "inpatient-session-expired";
+
 export class ApiError extends Error {
   constructor(status, detail) {
     super("API request failed");
@@ -22,7 +24,14 @@ export async function apiRequest(path, options = {}) {
   if (response.status === 204) return null;
   const contentType = response.headers.get("content-type") || "";
   const data = contentType.includes("application/json") ? await response.json() : null;
-  if (!response.ok) throw new ApiError(response.status, data && (data.code || data.detail));
+  if (!response.ok) {
+    const detail = data && (data.code || data.detail);
+    if (response.status === 401 && detail === "authentication_required" &&
+        path !== "/auth/me" && path !== "/auth/csrf" && typeof window !== "undefined") {
+      window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
+    }
+    throw new ApiError(response.status, detail);
+  }
   return data;
 }
 

@@ -3,13 +3,14 @@ export function entryFormHref(row) {
 }
 export function entryAccess(row, ward, user) {
   const confirmed = row.status === "confirmed";
-  return { editable: !confirmed && Boolean(ward?.can_write), confirmable: !confirmed && Boolean(ward?.can_write), returnable: confirmed && Boolean(user?.is_admin) };
+  return { editable: !confirmed && Boolean(ward?.can_write), confirmable: !confirmed && Boolean(ward?.can_write), returnable: confirmed && ward?.is_active !== false && Boolean(user?.is_admin) };
 }
-export function historyStatusCountsPath({ ward_id, date_from, date_to }) {
+export function historyStatusCountsPath({ ward_id, date_from, date_to, shift_type_id }) {
   const query = new URLSearchParams();
   if (ward_id) query.set("ward_id", ward_id);
   if (date_from) query.set("date_from", date_from);
   if (date_to) query.set("date_to", date_to);
+  if (shift_type_id) query.set("shift_type_id", shift_type_id);
   return "/entries/status-counts" + (query.size ? "?" + query : "");
 }
 export function groupEntriesByDate(rows) {

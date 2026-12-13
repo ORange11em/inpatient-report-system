@@ -30,7 +30,7 @@ export default function LoginPage() {
         if (response.status === 401) throw { status: 401, detail: "invalid_credentials" };
         throw { status: response.status };
       }
-      await refresh();
+      if (!await refresh()) throw { status: 401, detail: "authentication_required" };
       router.replace("/entries");
     } catch (problem) {
       setError(problem.detail === "invalid_credentials"

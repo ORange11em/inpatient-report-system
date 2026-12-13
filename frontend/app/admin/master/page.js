@@ -9,6 +9,7 @@ import {
   Button,
   Card,
   DataTable,
+  ConfirmDialog,
   Dialog,
   EmptyState,
   InfoCallout,
@@ -43,6 +44,9 @@ function MasterManagementContent() {
   const [wardSearch, setWardSearch] = useState("");
   const [wardDialogOpen, setWardDialogOpen] = useState(false);
   const [wardCode, setWardCode] = useState("");
+  const [wardLegacyCode, setWardLegacyCode] = useState("");
+  const [wardStatusTarget, setWardStatusTarget] = useState(null);
+  const [savingWardStatus, setSavingWardStatus] = useState(false);
   const [wardName, setWardName] = useState("");
   const [wardShortName, setWardShortName] = useState("");
   const [wardOrder, setWardOrder] = useState("0");
@@ -54,6 +58,7 @@ function MasterManagementContent() {
   const [shiftsState, setShiftsState] = useState("loading");
   const [shiftCreateOpen, setShiftCreateOpen] = useState(false);
   const [shiftCode, setShiftCode] = useState("");
+  const [shiftLegacyId, setShiftLegacyId] = useState("");
   const [shiftName, setShiftName] = useState("");
   const [shiftOrder, setShiftOrder] = useState("0");
   const [shiftCreateError, setShiftCreateError] = useState("");
@@ -82,7 +87,7 @@ function MasterManagementContent() {
     if (!user?.is_admin) return;
     setWardsState("loading");
     try {
-      const items = await apiRequest("/wards");
+      const items = await apiRequest("/wards?include_inactive=true");
       setWards(items);
       setWardsState(items.length ? "ready" : "empty");
       setCapacityWardId(old => (items.some(item => item.id === old) ? old : items[0]?.id || ""));
@@ -155,6 +160,7 @@ function MasterManagementContent() {
   // --- Ward actions ---
   function openCreateWard() {
     setWardCode("");
+    setWardLegacyCode("");
     setWardName("");
     setWardShortName("");
     setWardOrder("0");
@@ -189,6 +195,7 @@ function MasterManagementContent() {
         body: {
           code,
           name,
+          legacy_code: wardLegacyCode.trim() || null,
           short_name: shortName || null,
           display_order: orderNum,
         },
@@ -204,10 +211,34 @@ function MasterManagementContent() {
     }
   }
 
+  async function saveWardStatus() {
+    if (savingWardStatus || !wardStatusTarget) return;
+    setSavingWardStatus(true);
+    setWardError("");
+    try {
+      const updated = await apiRequest("/wards/" + wardStatusTarget.id, {
+        method: "PATCH", csrfToken, body: { is_active: !wardStatusTarget.is_active },
+      });
+      setToast({
+        tone: "success",
+        title: updated.is_active ? "เปิดใช้งานหอผู้ป่วยแล้ว" : "ปิดใช้งานหอผู้ป่วยแล้ว",
+        description: updated.name,
+      });
+      setWardStatusTarget(null);
+      await loadWards();
+      workspace?.retry?.();
+    } catch (error) {
+      setWardError(getErrorMessage(error, "เปลี่ยนสถานะหอผู้ป่วยไม่สำเร็จ"));
+    } finally {
+      setSavingWardStatus(false);
+    }
+  }
+
   // --- Shift actions ---
   function openCreateShift() {
     const nextOrder = shifts.length ? Math.max(...shifts.map(item => item.display_order || 0)) + 1 : 1;
     setShiftCode("");
+    setShiftLegacyId("");
     setShiftName("");
     setShiftOrder(String(Math.min(nextOrder, 32767)));
     setShiftCreateError("");
@@ -239,6 +270,7 @@ function MasterManagementContent() {
         body: {
           code,
           display_name: displayName,
+          legacy_shift_id: shiftLegacyId === "" ? null : Number(shiftLegacyId),
           display_order: Number(shiftOrder),
         },
       });
@@ -410,12 +442,20 @@ function MasterManagementContent() {
       sortable: true,
       render: value => value || <span className="ui-muted">—</span>,
     },
+    { key: "legacy_code", label: "รหัสหอเดิม", render: value => value || "—" },
     {
       key: "is_active",
       label: "สถานะ",
       render: value => (
         <StatusBadge status={value ? "confirmed" : "readonly"} label={value ? "ใช้งานอยู่" : "ปิดใช้งาน"} />
       ),
+    },
+    {
+      key: "id",
+      label: "จัดการ",
+      render: (_, row) => <Button variant="secondary" onClick={() => { setWardError(""); setWardStatusTarget(row); }}>
+        {row.is_active ? "ปิดใช้งาน" : "เปิดใช้งาน"}
+      </Button>,
     },
   ];
 
@@ -748,6 +788,8 @@ function MasterManagementContent() {
             onChange={event => setWardCode(event.target.value)}
             disabled={wardSaving}
           />
+          <TextInput label="รหัสหอเดิม" maxLength={64} value={wardLegacyCode}
+            onChange={event => setWardLegacyCode(event.target.value)} disabled={wardSaving} />
           <TextInput
             label="ชื่อเต็มหอผู้ป่วย"
             required
@@ -782,6 +824,14 @@ function MasterManagementContent() {
           )}
         </form>
       </Dialog>
+
+      <ConfirmDialog open={Boolean(wardStatusTarget)}
+        title={wardStatusTarget?.is_active ? "ปิดใช้งานหอผู้ป่วย" : "เปิดใช้งานหอผู้ป่วย"}
+        description={wardStatusTarget?.name} confirmLabel="เปลี่ยนสถานะ"
+        loading={savingWardStatus} onConfirm={saveWardStatus}
+        onClose={() => { if (!savingWardStatus) setWardStatusTarget(null); }}>
+        {wardError && <InfoCallout tone="danger" role="alert">{wardError}</InfoCallout>}
+      </ConfirmDialog>
 
       {/* Dialog: เพิ่มประเภทเวร */}
       <Dialog
@@ -821,6 +871,8 @@ function MasterManagementContent() {
             onChange={event => setShiftName(event.target.value)}
             disabled={shiftCreateSaving}
           />
+          <NumberInput label="รหัสเวรเดิม" min={1} max={32767} value={shiftLegacyId}
+            onChange={setShiftLegacyId} disabled={shiftCreateSaving} />
           <NumberInput
             label="ลำดับแสดงผล"
             required
