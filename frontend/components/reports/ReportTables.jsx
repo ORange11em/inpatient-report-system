@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { Button, DataTable, Icon, InfoCallout, InfoPopover, StatusBadge, TableScroll } from "@/components/ui";
 import { useMobile } from "@/components/ui/primitives";
-import { cleanWardName, displayedReportCell, occupancyDelta, occupancyRecords, pressureDrilldownTarget, printColumnGroups, REPORT_ORGANIZATION, reportColumnLabel, reportTimestamp, wardDisplayMeta } from "@/lib/report-view.mjs";
+import { bedReportNotes, cleanWardName, displayedReportCell, occupancyDelta, occupancyRecords, pressureDrilldownTarget, printColumnGroups, REPORT_ORGANIZATION, reportColumnLabel, reportTimestamp, wardDisplayMeta } from "@/lib/report-view.mjs";
 import { formatThaiMonth, formatThaiNumber } from "@/lib/thai-date.mjs";
 
 export function WardNameLabel({ name, wards = [] }) {
@@ -85,7 +85,7 @@ export function DailyReportOverview({ summary, error }) {
   </div>;
 }
 export function PrintHeader({ result, username, printedAt, part }) {
-  return <div className="report-print-header"><strong>{REPORT_ORGANIZATION}</strong><h2>{result.title}{part && <span> · {part}</span>}</h2><p>{result.period} · {result.scope} · {result.statusText}</p><p>ผู้พิมพ์: {username} · พิมพ์เมื่อ {reportTimestamp(printedAt)} · เรียกดูข้อมูล ณ {reportTimestamp(result.loadedAt)}</p>{result.kind === "daily-all" && <><p>แพทย์เวร ..............................................................</p><p>พยาบาลเวรตรวจการ ..................................................</p></>}{result.kind === "occupancy" && <p>สูตรรายเดือนชั่วคราว · ตัวเลขที่มี / = เวรที่บันทึก / เวรที่ต้องมี · — = ไม่มีค่าร้อยละ</p>}</div>;
+  return <div className="report-print-header"><strong>{REPORT_ORGANIZATION}</strong><h2>{result.title}{part && <span> · {part}</span>}</h2><p>{result.period} · {result.scope} · {result.statusText}</p><p>ผู้พิมพ์: {username} · พิมพ์เมื่อ {reportTimestamp(printedAt)} · เรียกดูข้อมูล ณ {reportTimestamp(result.loadedAt)}</p>{result.kind === "daily-all" && <><p>แพทย์เวร ..............................................................</p><p>พยาบาลเวรตรวจการ ..................................................</p></>}{bedReportNotes[result.kind] && <p>{bedReportNotes[result.kind]}</p>}{result.kind === "occupancy" && <p>สูตรรายเดือนชั่วคราว · ตัวเลขที่มี / = เวรที่บันทึก / เวรที่ต้องมี · — = ไม่มีค่าร้อยละ</p>}</div>;
 }
 export function ReportPrint({ result, username, printedAt }) {
   const occupancyRows = result.occupancy && [...result.occupancy.wards, result.occupancy.total];

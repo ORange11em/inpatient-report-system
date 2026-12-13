@@ -14,9 +14,13 @@ export const reportCatalog = {
 };
 export const statusLabels = { all: "ทั้งหมด", confirmed: "ยืนยันแล้ว", unconfirmed: "รอยืนยัน" };
 export const hiddenStatusKinds = ["pressure", "pressure-detail", "readmission"];
+export const bedReportNotes = {
+  turnover: "จำนวนจำหน่ายผู้ป่วยทั่วไปต่อเตียง ใช้เตียงเวรสุดท้ายที่ตรงเงื่อนไขของแต่ละหอ ยอดรวมอาจต่างจากรายงานเดิมเมื่อจำนวนเตียงเปลี่ยน",
+};
 export function reportHasData(result) {
   if (!result) return false;
   if (result.kind === "occupancy") return Boolean(result.occupancy?.wards.length);
+  if (result.kind === "turnover" && result.rows.length < 2) return false;
   if (result.kind === "pressure-detail") return result.rows.length > 0;
   return result.rows.some(row => row.some(value => typeof value === "number" && Number.isFinite(value)));
 }
@@ -128,6 +132,7 @@ export function spreadsheetXML(result) {
     ...(isDailyAll ? [["แพทย์เวร", ""], ["พยาบาลเวรตรวจการ", ""]] : []),
     result.columns.map(reportColumnLabel),
     ...result.rows.map(row => row.map((cell, i) => reportCellValue(cell, result.columns[i]))),
+    ...(bedReportNotes[result.kind] ? [[result.scope, result.statusText], [bedReportNotes[result.kind]]] : []),
     ...(isDailyAll ? [["หากไม่มีรายชื่อตึก แสดงว่าในวันดังกล่าว ตึกยังไม่มีการบันทึกข้อมูล"]] : []),
   ];
   const rows = rawRows.map(row => "<Row>" + row.map(cell =>

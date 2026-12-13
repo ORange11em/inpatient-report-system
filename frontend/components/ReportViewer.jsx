@@ -7,7 +7,7 @@ import { useAuth } from "@/components/AuthProvider";
 import { Button, Card, EmptyState, ErrorState, FilterBar, InfoCallout, PageHeader, Select, Skeleton, ThaiDatePicker, ThaiMonthPicker, Toast } from "@/components/ui";
 import { DailyReportOverview, OccupancyReport, ReportPrint, ReportTable } from "@/components/reports/ReportTables";
 import { apiRequest, getErrorMessage } from "@/lib/api";
-import { defaultReportFilters, hiddenStatusKinds, occupancyTable, dailyReportSummary, reportCatalog, reportFilename, reportForChannel, reportHasData, reportPeriod, reportTimestamp, spreadsheetXML, statusLabels } from "@/lib/report-view.mjs";
+import { bedReportNotes, defaultReportFilters, hiddenStatusKinds, occupancyTable, dailyReportSummary, reportCatalog, reportFilename, reportForChannel, reportHasData, reportPeriod, reportTimestamp, spreadsheetXML, statusLabels } from "@/lib/report-view.mjs";
 import { fiscalYearForDate, fiscalYearRange, formatThaiMonth, parseISODate, monthStartISO, todayISO } from "@/lib/thai-date.mjs";
 import "@/styles/reports.css";
 
@@ -212,6 +212,7 @@ export function ReportViewer({ initialKind = "daily" }) {
         {busy ? <Skeleton lines={7} label="กำลังโหลดรายงาน" /> : error ? <ErrorState description={error} onRetry={()=>search()} /> : !result ? <EmptyState title="พร้อมแสดงรายงาน" description="เลือกเงื่อนไขแล้วกดแสดงรายงาน" /> : noData ? <EmptyState title="ไม่พบข้อมูลในช่วงที่เลือก" description="ลองเปลี่ยนวัน ช่วงข้อมูล หรือสถานะข้อมูล แล้วกดแสดงรายงานอีกครั้ง" /> : <>
           {["daily","daily-all"].includes(result.kind) && <DailyReportOverview summary={result.overview} error={result.overviewError} />}
           {result.channels && JSON.stringify(result.rows) !== JSON.stringify(result.channels.print.rows) && <p className="ui-field-hint">หน้าจอและเอกสารพิมพ์หรือส่งออกคงวิธีคำนวณของรายงานเดิมแยกตามช่องทาง ตัวเลขบางช่องจึงต่างกัน</p>}
+          {bedReportNotes[result.kind] && <p className="ui-field-hint">{bedReportNotes[result.kind]}</p>}
           {result.kind === "pressure" && <p className="ui-field-hint">คลิกที่ตัวเลขรายเดือนของแต่ละหอผู้ป่วยเพื่อเปิดดูรายละเอียดแผลกดทับรายวันของเดือนนั้น</p>}
           {result.kind==="occupancy" ? <OccupancyReport report={result.occupancy} wards={wards} /> : <ReportTable result={result} wards={wards} onDrillDown={handleDrillDown} />}
         </>}

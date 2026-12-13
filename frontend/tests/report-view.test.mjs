@@ -144,3 +144,17 @@ test("รายงานใช้จำนวนทศนิยมของค�
   assert.match(xml, /<Data ss:Type="String"><\/Data><\/Cell><Cell><Data ss:Type="Number">0<\/Data>/);
   assert.match(xml, /<Data ss:Type="Number">9000000000<\/Data>/);
 });
+
+test("R06 แยกยอดศูนย์จากกรณีไม่มีหอและส่งออกขอบเขตพร้อมสถานะ", () => {
+  const result = {kind: "turnover", title: "อัตราหมุนเวียนเตียง", period: "ปีงบประมาณ 2570",
+    scope: "หอ ก & ข", statusText: "ยืนยันแล้ว", columns: ["หอผู้ป่วย","11/2569","รวมปี"],
+    rows: [["รวมทุกหอที่เลือก", null, 0]]};
+  assert.equal(reportHasData(result), false);
+  result.rows.unshift(["หอ ก", 0, 0]);
+  assert.equal(reportHasData(result), true);
+  const xml = spreadsheetXML(result);
+  assert.match(xml, /หอ ก &amp; ข/);
+  assert.match(xml, /ยืนยันแล้ว/);
+  assert.match(xml, /เตียงเวรสุดท้าย/);
+  assert.match(xml, /ss:Type="Number">0</);
+});

@@ -1,3 +1,12 @@
+# Phase 6 · ตรวจถึง R06
+
+R06 แยกการเลือกเตียงตามวันและรหัสเวร ทดสอบ 52 backend และ 69 UI รอเกณฑ์ฐานรวม F05 · [ผลรายงาน](reports/R06.md) · ก่อนงานนี้ตรวจ remote 45c5c5164e341d8666e93baa6c3a2e8bf041fdf4
+
+ตรวจ R07-F01 ถึง F12 จาก los.php และ report/los_r.php ทดสอบยอดยกมาค้างกับข้อมูลที่ขาดดึกวันที่ 1
+
+<details>
+<summary>ประวัติการส่งต่อก่อนเริ่ม Phase 6</summary>
+
 # ส่งต่องาน Phase 6 · รอคำสั่ง
 
 1. Fetch และเทียบ SHA สาขาพัฒนากับ GitHub อ่าน AGENTS.md และ Master Prompt ข้อ 14 กับ [Phase 5](phases/PHASE-05-DAILY-MONTHLY-REPORTS.md)
@@ -54,6 +63,8 @@
 4. รัน backend unittest และ frontend unit ตาม baseline คาด 38 และ 50 ผ่านบน revision เดิม รัน `../.inpatient-rea/venv/bin/python codex/rea/check_productivity.py` คาด exit 1 และ R09 ต่าง 4/12 เพราะสูตรยังไม่อยู่ในขอบเขต Phase 2
 
 ผลและวิธีทำซ้ำของ Phase 1 อยู่ใน [TEST_RESULTS](TEST_RESULTS.md) และ [Known issues](KNOWN_ISSUES.md)
+
+</details>
 
 </details>
 

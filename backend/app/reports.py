@@ -186,9 +186,18 @@ def fiscal_value(kind, records, shifts):
         return rate(sum(r.stage2_4_cases for r in records) * 1000, sum(r.at_risk_patient_days for r in records))
     if kind == "readmission":
         return rate(sum(r.readmit_count for r in records) * 100, sum(r.discharge_count for r in records))
-    c = summarize(records, shifts)
     if kind == "turnover":
-        return rate(c["pt_paid"], c["beds"])
+        # R06 uses the final filtered snapshot per ward, including a final NULL.
+        # The caller may supply rows in import order instead of query order.
+        latest = {}
+        discharged = 0
+        for row in records:
+            discharged += sum(getattr(row, "pt_" + key) for key in PAID)
+            key = (row.service_date, shifts[row.shift_type_id].legacy_shift_id)
+            if row.ward_id not in latest or key > latest[row.ward_id][0]:
+                latest[row.ward_id] = (key, row.amount_bed)
+        return rate(discharged, sum(beds or 0 for _, beds in latest.values()))
+    c = summarize(records, shifts)
     if kind == "los":
         return rate(c["pt_days"], c["first_night"] + c["pt_received"]) if c["pt_received"] else None
     if kind == "skill-mix":
