@@ -81,3 +81,7 @@ REA CLI `analyze-javascript-application --detail complete --json` วิเค�
 ## Phase 7 · R09
 
 [ผลก่อนและหลัง พร้อมคำสั่งตรวจซ้ำ](phases/PHASE-07-PRODUCTIVITY.md) · [ตารางรายวันและเดือน](reports/R09.md) ค่ารายงานรวมผ่าน 96/96 จากเดิม 92/96 ชุด HTTP R09 ผ่าน 58/58 ตัวเลขจอ PDF และ XML ผ่านอย่างละ 124/124 ตามหลักฐานที่ระบุ เฉพาะ PHP เดิมโหมดพิมพ์และ Excel หยุดก่อนแสดงตัวเลข
+
+## Phase 8 · R10–R12
+
+Phase 8 HTTP 62/62, ค่า PHP R11/R12 ตรง 1,404/1,404, เบราว์เซอร์/PDF/Excel XML ตรง API 366 ช่องต่อช่องทางของสามรายงาน ผลเดิม 278 HTTP และ 96/96 ค่ายังผ่าน [ผลทดสอบและคำสั่ง](phases/PHASE-08-SPECIALTY-STAFFING.md)

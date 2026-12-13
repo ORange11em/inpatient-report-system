@@ -41,3 +41,7 @@
 ## Phase 7 · 13 ธันวาคม 2569
 
 [4aa0a8e](https://github.com/ORange11em/inpatient-report-system/commit/4aa0a8e12ffd8a37182c3f4223ade0ed0bb4ecc9) แก้สูตรจอ R09 รายวันและเดือน เพิ่ม unit และ HTTP tests แยกช่องทาง ตรวจค่าจอ PDF และ XML พร้อมบันทึก [หลักฐาน F33–F36](reports/R09.md) และ [ผล regression](phases/PHASE-07-PRODUCTIVITY.md) ส่งต่อ Phase 8
+
+## Phase 8 · 13 ธันวาคม 2569
+
+แก้ยอดคงเหลือ NB และการเรียง R10 เพิ่มป้ายช่วงและประเภทห้องในใบพิมพ์ส่วนถัดไป ให้ R11/R12 แสดง 0.00 เมื่อฐานเป็นศูนย์ เก็บผลทดสอบและเตรียมส่งต่อ [Phase 8](phases/PHASE-08-SPECIALTY-STAFFING.md)

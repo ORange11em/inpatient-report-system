@@ -1,6 +1,17 @@
 # ความคืบหน้า
 
-## Phase 7 · R09 Productivity เสร็จตามขอบเขตทดสอบ
+## Phase 8 · R10–R12 เสร็จตามขอบเขตทดสอบ
+
+- Current Phase 8 · Current Reports R10, R11, R12 · Branch `feature/rea-inpatient-migration`
+- Last Verified Commit โค้ดและชุดทดสอบ `ec75f98376212409621fb148f7a85c9113ff3625` ก่อนเริ่ม `7ee25167e80556719eb2e6b4ede12afe14f86a7c`
+- Completed Tasks แยกคงเหลือ NB จากยอดสาขา NB กำหนดเวรท้ายและลำดับ R10 ให้แน่นอน ทวนประเภทห้องและช่วงข้อมูลบนใบพิมพ์ แก้ R11/R12 ฐานศูนย์เป็น 0.00
+- Modified Files `backend/app/reports.py`, `backend/tests/run_phase8_staffing.py`, `frontend/lib/report-view.mjs`, `frontend/tests/report-view.test.mjs` และเอกสาร REA
+- Tests Passed backend 66, UI 72, Phase 8 HTTP 62, รายงานรวม HTTP 278 และค่า 96/96, daily workflow 683, Phase 2–7 ผ่าน
+- Tests Failed / Blocked Items เอกสาร PHP R10 พิเศษช่วงหลายเดือนหยุดที่บรรทัด 566 และ build Turbopack ติด Sarabun โดย Webpack กับฟอนต์ในเครื่องผ่าน
+- Remaining Issues ผลเอกสารและความต่าง PHP R10 อยู่ใน [สรุป Phase 8](phases/PHASE-08-SPECIALTY-STAFFING.md) ข้อค้าง Phase 6–7 ยังคงเดิม
+- Next Task [Phase 9 รอคำสั่ง](NEXT_TASK.md)
+
+## ประวัติ Phase 7 · R09 Productivity เสร็จตามขอบเขตทดสอบ
 
 - Current Phase 7 · Current Report R09 · Current Branch `feature/rea-inpatient-migration`
 - Last Verified Commit โค้ดและชุดทดสอบบน GitHub `4aa0a8e12ffd8a37182c3f4223ade0ed0bb4ecc9` ก่อนเริ่ม `dbe73fbb51c06da9298b50f64075b951e82c3b49` ตรง GitHub ตรวจประวัติ Phase 0–6 แล้ว ไม่พบงาน Phase 7 ค้าง

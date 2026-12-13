@@ -1,3 +1,14 @@
+# Phase 9 · R13–R15 รอคำสั่ง
+
+Phase 8 เสร็จตามขอบเขตทดสอบ ตรวจ remote ของโค้ดที่ `ec75f98` แล้ว ครั้งถัดไปให้ fetch และเทียบ SHA ของสาขา `feature/rea-inpatient-migration` กับ remote อ่าน AGENTS.md, codex/rea/README.md, MASTER_PROMPT.md ข้อ 17, PROGRESS.md, MASTER_CHECKLIST.md, DECISIONS.md และ FORMULA_CATALOG.md
+
+1. เมื่อได้รับคำสั่งให้เริ่ม ใช้ [R13](reports/R13.md), [R14](reports/R14.md) และ [R15](reports/R15.md) พร้อมเกณฑ์ D08 และไฟล์ PHP ตามข้อ 17 ตรวจตัวตั้ง ตัวหาร วันที่ไม่มีแถวเทียบกับแถวศูนย์ ขอบเขตหอและลิงก์ส่งออก
+2. รักษาผลตรวจ [Phase 8](phases/PHASE-08-SPECIALTY-STAFFING.md) โดยรัน backend 66, UI 72, Phase 8 HTTP 62, Phase 7 HTTP 58 และรายงานเดิม 278 HTTP กับ 96 ค่า ใช้ฐานสมมติแยก
+3. ข้อจำกัดที่ส่งต่อให้ติดตามตาม [KNOWN_ISSUES.md](KNOWN_ISSUES.md) เอกสารเก่า R10/R09 และ build ปกติยังมีข้อจำกัด ผล Webpack กับ Sarabun ในเครื่องผ่าน
+
+<details>
+<summary>ประวัติการส่งต่อก่อนเริ่ม Phase 8</summary>
+
 # Phase 8 · R10–R12 รอคำสั่ง
 
 Phase 7 เสร็จตาม [ผลตรวจ R09](phases/PHASE-07-PRODUCTIVITY.md) ตรวจ remote ของโค้ดที่ `4aa0a8e` แล้ว ให้ fetch สาขา `feature/rea-inpatient-migration` และเทียบ SHA เอกสารล่าสุดกับ GitHub ก่อนทำงาน ห้ามเขียนทับการเปลี่ยนแปลงเดิม
@@ -78,6 +89,8 @@ Phase 7 เสร็จตาม [ผลตรวจ R09](phases/PHASE-07-PRODUC
 4. รัน backend unittest และ frontend unit ตาม baseline คาด 38 และ 50 ผ่านบน revision เดิม รัน `../.inpatient-rea/venv/bin/python codex/rea/check_productivity.py` คาด exit 1 และ R09 ต่าง 4/12 เพราะสูตรยังไม่อยู่ในขอบเขต Phase 2
 
 ผลและวิธีทำซ้ำของ Phase 1 อยู่ใน [TEST_RESULTS](TEST_RESULTS.md) และ [Known issues](KNOWN_ISSUES.md)
+
+</details>
 
 </details>
 
