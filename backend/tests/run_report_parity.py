@@ -125,6 +125,11 @@ def exercise(origin,credentials):
     # 31 patient days over 31 October + 30 November days. PHP reports 1.03
     # because it retained only November's 30 days.
     check('R05 range full Gregorian calendar denominator61',cell(span,span['rows'][0],'เฉลี่ยนอน PT'),0.51);tables['census-month-span']=span
+    for channel in ("print", "excel"):
+        variant = admin.call("GET", "/reports/summary/census-month?" + urlencode(dict(
+            selected="2026-10-01", through="2026-11-01", ward_id=A, channel=channel)))
+        check("R05 range " + channel, variant, span)
+        tables["census-month-span-" + channel] = variant
     empty=admin.call('GET','/reports/summary/pressure-detail?'+urlencode(dict(selected='2028-02-01',ward_id=A)))
     check('R14 empty leap calendar29+summary',len(empty['rows']),30);check('R14 empty month summary is not fabricated zero',empty['rows'][-1][2:5],[None,None,None]);tables['pressure-detail-empty']=empty
     admin.call('GET','/reports/summary/daily?selected=2026-11-01&channel=invalid',expected=422)

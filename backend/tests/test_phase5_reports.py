@@ -125,3 +125,12 @@ class PhaseFiveReports(TestCase):
             start, end = date(year, month, 1), date(year, month, days)
             cells = report("census-month", [row(20, day=end, pt_on=days)], start=start, end=end)[0]
             self.assertEqual(cells["เฉลี่ยนอน PT"], 1)
+
+    def test_r05_two_month_and_full_leap_year_ranges(self):
+        for start, end, days in ((date(2028, 1, 1), date(2028, 2, 29), 60),
+                                 (date(2028, 1, 1), date(2028, 12, 31), 366)):
+            with self.subTest(start=start, end=end):
+                cells = report("census-month", [row(20, day=end, pt_on=days, nb_on=days*2)],
+                               start=start, end=end)[0]
+                self.assertEqual(cells["เฉลี่ยนอน PT"], 1)
+                self.assertEqual(cells["เฉลี่ยนอน NB"], 2)

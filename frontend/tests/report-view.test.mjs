@@ -133,3 +133,14 @@ test("รายงานทุกตึกเปิดทุกเวรได�
   assert.equal(result.closing, 17);
   assert.equal(result.complete.length, 1);
 });
+
+test("รายงานใช้จำนวนทศนิยมของคอลัมน์และแยกศูนย์ออกจากช่องว่างใน Excel", () => {
+  assert.equal(displayedReportCell(1.125, "เฉลี่ยนอน PT", "monthly"), "1.125");
+  assert.equal(displayedReportCell(.5, "เฉลี่ยนอน NB", "monthly"), "0.50");
+  assert.equal(displayedReportCell(100, "ครองเตียง (%)", "census-day"), "100.00");
+  const data = { kind: "daily", title: "ตัวอย่าง", period: "29 กุมภาพันธ์ 2571",
+    columns: ["เตียง", "Patient Day PT"], rows: [[null, 0], [15, 9000000000]] };
+  const xml = spreadsheetXML(data);
+  assert.match(xml, /<Data ss:Type="String"><\/Data><\/Cell><Cell><Data ss:Type="Number">0<\/Data>/);
+  assert.match(xml, /<Data ss:Type="Number">9000000000<\/Data>/);
+});
