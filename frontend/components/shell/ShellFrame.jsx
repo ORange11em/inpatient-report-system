@@ -39,11 +39,17 @@ export function ShellFrame({ children, user, csrfToken = "", pathname = "/", sea
   useEffect(() => {
     // The header wraps on small screens and when the user enlarges the text.
     const header = headerRef.current;
-    const main = header.parentElement;
+    const main = header?.parentElement;
+    if (!header || !main) return;
+    let lastHeight = "";
     const syncHeight = () => {
-      main.style.setProperty("--shell-header-height", Math.ceil(header.getBoundingClientRect().height) + "px");
+      const nextHeight = Math.ceil(header.getBoundingClientRect().height) + "px";
+      if (nextHeight === lastHeight) return;
+      lastHeight = nextHeight;
+      main.style.setProperty("--shell-header-height", nextHeight);
     };
     syncHeight();
+    if (typeof ResizeObserver === "undefined") return;
     const observer = new ResizeObserver(syncHeight);
     observer.observe(header, { box: "border-box" });
     return () => observer.disconnect();
