@@ -100,7 +100,10 @@ let page;
   const pdfFile=path.join(pdf,key+'.pdf');
   await page.emulateMedia({media:'print'});
   assert.equal(await page.locator('.report-screen').isVisible(),false);
-  await page.pdf({path:pdfFile,preferCSSPageSize:true,printBackground:true});
+  const pdfBytes = await page.pdf({preferCSSPageSize:true,printBackground:true});
+  assert.ok(pdfBytes.subarray(0, 5).equals(Buffer.from('%PDF-')), key + ' Chromium PDF signature');
+  fs.writeFileSync(pdfFile, pdfBytes, {flush: true});
+  assert.ok(fs.readFileSync(pdfFile).equals(pdfBytes), key + ' PDF readback');
   await page.emulateMedia({media:'screen'});
   if(item.matrix)for(const width of widths)for(const n of [100,125]){
    await page.setViewportSize({width,height:1000});await level(n);

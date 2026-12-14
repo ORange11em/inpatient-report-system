@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 import re
 import unicodedata
+from xml.etree import ElementTree
 
 import fitz
 import pdfplumber
@@ -28,6 +29,7 @@ def verify(case):
     actual = [[] for _ in panels]
     previous_panel = 0
     with fitz.open(case["pdf"]) as document, pdfplumber.open(case["pdf"]) as geometry:
+        assert not document.is_repaired and len(document) > 0, (case["key"], "damaged or empty PDF")
         for page, layout in zip(document, geometry.pages, strict=True):
             label = (case["key"], page.number + 1)
             width, height = page.rect.width, page.rect.height
@@ -78,7 +80,21 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("manifest", type=Path)
     args = parser.parse_args()
-    cases = json.loads(args.manifest.read_text(encoding="utf-8"))["checks"]
+    evidence = json.loads(args.manifest.read_text(encoding="utf-8"))
+    cases = evidence["checks"]
+    # Reopen the stored downloads after the browser has exited. The in-browser
+    # assertions already checked values, number types, styles and permission scope.
+    exports = [case["key"] for case in cases]
+    exports.extend("scope-" + scope["actor"] for scope in evidence["permissions"])
+    namespace = "{urn:schemas-microsoft-com:office:spreadsheet}"
+    for key in exports:
+        path = args.manifest.parent / "exports" / (key + ".xml")
+        try:
+            workbook = ElementTree.parse(path).getroot()
+        except ElementTree.ParseError as exc:
+            raise AssertionError(f"Invalid exported workbook {path.name}") from exc
+        assert workbook.tag == namespace + "Workbook" and workbook.find(".//" + namespace + "Row") is not None, path
+    print("PASS reopened", len(exports), "XML workbooks")
     reviewed = []
     for case in cases:
         result = verify(case)
