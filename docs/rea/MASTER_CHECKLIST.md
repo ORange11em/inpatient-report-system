@@ -13,5 +13,5 @@
 | 8 | R10–R12 สาขา อัตรากำลังและชั่วโมง | [VERIFIED ตามชุดทดสอบ](phases/PHASE-08-SPECIALTY-STAFFING.md) · R10 เอกสาร PHP ช่วงหลายเดือนพิเศษหยุดก่อนจบ |
 | 9 | R13–R15 ตัวชี้วัด | [VERIFIED ตามชุดทดสอบ](phases/PHASE-09-INDICATORS.md) · D08 · Excel R15 ใหม่ตรงชนิด |
 | 10 | ตรวจเอกสารพิมพ์และ Excel จริง R01–R15 | [VERIFIED ตามชุดทดสอบ](phases/PHASE-10-DOCUMENTS.md) · 22 PDF และ 22 XML · ข้อจำกัด PHP แยกช่องทาง |
-| 11 | ซ้อมนำเข้า กระทบยอด รันซ้ำและกู้คืน | TODO |
+| 11 | ซ้อมนำเข้า กระทบยอด รันซ้ำและกู้คืน | [VERIFIED บนข้อมูลจำลอง](phases/PHASE-11-MIGRATION.md) · 31 แถว 6 ตาราง ตรวจคืน 18 ตารางสองชุด |
 | 12 | QA สิทธิ์และ regression | TODO |

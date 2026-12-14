@@ -38,3 +38,7 @@
 ## Phase 6 · 13 ธันวาคม 2569
 
 R06/R07 ใช้ GET /api/v1/reports/summary/turnover และ /los ส่ง selected เป็น 30 ก.ย. ค.ศ. และ ward_id ถ้ามี R08 ใช้ GET /api/v1/reports/occupancy ส่ง fiscal_year_end เป็น ค.ศ. ทั้งสามใช้ status เดียวกัน ดู [เส้นทางและหลักฐาน](phases/PHASE-06-BASELINE.md) และ [สิทธิ์](bed-statistics/STATUS_AND_PERMISSIONS.md)
+
+## Phase 11 · ข้อมูลย้อนหลัง
+
+W07 · CSV → app/cli/import_legacy*.py → migration_batches และข้อมูลหกกลุ่ม → app/cli/reconcile_legacy*.py เพิ่ม reconcile_legacy_confirmations และตรวจ HTTP ด้วยสิทธิ์ผู้ดูแลกับผู้อ่านหอเดียวหลัง restore · [ผล Phase 11](phases/PHASE-11-MIGRATION.md)

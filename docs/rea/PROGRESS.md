@@ -1,5 +1,17 @@
 # ความคืบหน้า
 
+## Phase 11 · เสร็จตามขอบเขตฐานทดสอบแยก 14 ธันวาคม 2569
+
+- Current Phase 11 · Current Report งานย้ายข้อมูล W07 ครบ 6 ตารางและทวน R01–R15 · Current Branch `feature/rea-inpatient-migration`
+- Last Verified Commit โค้ดและคู่มือ [d399a726ad0227381d6f93b98751fbe6df5f064b](https://github.com/ORange11em/inpatient-report-system/commit/d399a726ad0227381d6f93b98751fbe6df5f064b) ตรง GitHub ก่อนบันทึกเอกสาร ฐานก่อนเริ่ม `850c7416cc53036d89192b9b3a142392a530bffa`
+- Completed Tasks ตรวจ PHP และ DDL 84 ช่อง ตรวจ CSV และคีย์ซ้ำ เพิ่มกระทบยอดประวัติ ทวนสิทธิ์ รายงาน และข้อมูลทุกตารางก่อนและหลัง restore แยกการทดสอบความคลาดเคลื่อนในสำเนาที่สาม
+- Modified Files `backend/app/cli/{legacy_csv,import_legacy*,reconcile_legacy*}.py`, `backend/tests/{test_phase11_migration,run_rollout_rehearsal}.py`, `backend/docs/legacy_import.md`, `OPERATIONS_GUIDE_TH.md` และเอกสารใน docs/rea
+- Tests Passed ข้อมูลหลัก 31/31 แถว รันซ้ำเพิ่ม 0 กระทบยอดหลัง restore 6/6 ตรวจพบความต่าง 6/6 สำรองก่อนและหลัง กู้คืนข้อมูลตรง 18/18 ตารางทั้งสองชุด Backend 73 UI 76 workflow 683 Phase 2–10 ผ่าน Webpack 12 routes
+- Tests Failed กรณีแยก parent กับ entry_id รอบแรกทับกัน ปรับ fixture แล้วผ่าน Build ปกติยังติด K01 โหลด Sarabun ไม่ได้
+- Remaining Issues / Blocked Items ไม่มี export จริง จำนวนซ้ำจริงและความครบของบัญชีจริงยัง UNVERIFIED ข้อค้างสูตรและเอกสาร PHP คงตาม [KNOWN_ISSUES](KNOWN_ISSUES.md)
+- Next Task [Phase 12 รอคำสั่ง](NEXT_TASK.md) · [หลักฐานและผลแยกคำสั่ง](phases/PHASE-11-MIGRATION.md)
+
+
 ## Phase 10 · PDF และ Excel R01–R15 เสร็จตามขอบเขตทดสอบ
 
 - Branch `feature/rea-inpatient-migration` · ฐานก่อนเริ่ม `4406da7b8e5b239c00a3b37136f408806b818c6a` · คอมมิตโค้ดที่ยืนยันกับ GitHub `ea063177d7e007092606d30aff9a2fbdd1eda03c`

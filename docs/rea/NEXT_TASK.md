@@ -1,3 +1,27 @@
+# Phase 12 · QA และ regression รอคำสั่ง
+
+Phase 11 เสร็จบนฐานจำลอง โค้ดที่ตรวจ remote แล้ว `d399a726ad0227381d6f93b98751fbe6df5f064b` มีคอมมิตเอกสารตามหลัง ยังไม่ได้เริ่ม Phase 12
+
+1. เมื่อได้รับคำสั่ง ให้ตรวจ git status, fetch และเทียบ SHA บน `feature/rea-inpatient-migration` อ่าน AGENTS.md, frontend/AGENTS.md, codex/rea/README.md และ [MASTER_PROMPT ข้อ 20–25](../../codex/rea/MASTER_PROMPT.md) ตามลำดับข้อ 2 รวม [PROGRESS](PROGRESS.md), [MASTER_CHECKLIST](MASTER_CHECKLIST.md), [DECISIONS](DECISIONS.md), [FORMULA_CATALOG](FORMULA_CATALOG.md), [KNOWN_ISSUES](KNOWN_ISSUES.md), [Phase 10](phases/PHASE-10-DOCUMENTS.md) และ [Phase 11](phases/PHASE-11-MIGRATION.md)
+2. เริ่ม QA ด้วยบัญชีจำลองบนฐานแยก ตรวจ login/logout, dashboard, บันทึก/แก้ไข/ยืนยัน/ส่งกลับ, history, indicators, reports, occupancy, users, master data, ข่าว, พิมพ์, Excel, ขอบเขตหอและข้อผิดพลาด ตรวจภาษาไทย วันที่ พ.ศ. และการปรับขนาดข้อความที่ 360, 390, 768, 1024, 1280, 1440 และ 1920px
+3. อ่านและแก้ตามหลักฐานที่ `frontend/app/`, `frontend/components/`, `frontend/lib/`, `frontend/styles/`, `backend/app/{api,permissions,reports,occupancy}.py` เพิ่ม regression ใน `backend/tests/` และ `frontend/tests/browser/` ดู daily-workflow.cjs, entry-editing.cjs, history.cjs, indicators.cjs, report-parity.cjs, text-size.cjs เก็บไฟล์ดิบไว้นอก Git
+4. ตรวจเกณฑ์เตียง R06/R08 แถวรวมและข้อมูลดึกขาด R09 F36 ตามคำตัดสินล่าสุด คงความต่าง PHP พิมพ์/Excel ของ R09, R10, R14, R15 ห้ามใช้ PHP ที่ชี้ฐานจริงหรือแก้ค่าคาดหวังให้ผ่าน Phase 11 มีข้อยกเว้นจำลองที่คาด 3 รายการ และไม่มีหลักฐาน export จริง
+
+## คำสั่งเริ่มตรวจจาก root
+
+```bash
+py="$PWD/../.inpatient-rea/venv/bin/python"
+(cd backend && "$py" -m unittest discover -s tests -p 'test_*.py' -t .)
+(cd frontend && npm run test:ui)
+(cd frontend && npm run build)
+"$py" codex/rea/check_productivity.py
+```
+
+คาด backend 73, UI 76, R09 ตรง 12/12 และ build ปกติยังอาจติด K01 ใช้ [คำสั่ง Webpack และชุด Phase 11](phases/PHASE-11-MIGRATION.md) ตรวจ 12 routes, 31 แถว รันซ้ำ 0 และ restore สองฐาน กระทบยอด 6/6 รัน [ชุดเอกสาร Phase 10](phases/PHASE-10-DOCUMENTS.md) คาด 278 HTTP, 96 ค่า และ 22 คู่ PDF/XML เพิ่ม `--responsive` ใน run_phase10_documents สำหรับตรวจรายงานระหว่าง QA ตรวจความกว้างที่เหลือแยกด้วย
+
+<details>
+<summary>ประวัติส่งต่อก่อนเริ่ม Phase 11</summary>
+
 # Phase 11 · ข้อมูลย้อนหลัง รอคำสั่ง
 
 Phase 10 เสร็จตามชุดตรวจ PDF และ Excel XML R01–R15 คอมมิตโค้ด `ea063177d7e007092606d30aff9a2fbdd1eda03c` ตรงกับ GitHub หลัง push ก่อนเริ่มงานครั้งต่อไปให้ fetch และเทียบ SHA ล่าสุดของ `feature/rea-inpatient-migration` อ่าน AGENTS.md, codex/rea/README.md, [Master Prompt ข้อ 19](../../codex/rea/MASTER_PROMPT.md), [ความคืบหน้า](PROGRESS.md) และ [รายการตรวจ](MASTER_CHECKLIST.md) [ผลและ Regression Phase 10](phases/PHASE-10-DOCUMENTS.md)
@@ -113,6 +137,8 @@ Phase 7 เสร็จตาม [ผลตรวจ R09](phases/PHASE-07-PRODUC
 4. รัน backend unittest และ frontend unit ตาม baseline คาด 38 และ 50 ผ่านบน revision เดิม รัน `../.inpatient-rea/venv/bin/python codex/rea/check_productivity.py` คาด exit 1 และ R09 ต่าง 4/12 เพราะสูตรยังไม่อยู่ในขอบเขต Phase 2
 
 ผลและวิธีทำซ้ำของ Phase 1 อยู่ใน [TEST_RESULTS](TEST_RESULTS.md) และ [Known issues](KNOWN_ISSUES.md)
+
+</details>
 
 </details>
 

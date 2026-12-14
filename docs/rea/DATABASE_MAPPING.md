@@ -214,3 +214,7 @@
 Phase 2 ควรทำ field-level crosswalk และชุดทดสอบซ้ำ/NULL/คีย์ชนกันกับข้อมูลสมมติ โดยตรวจ `backend/docs/legacy_import.md` และ `docs/parity-phase-5-import.md` ก่อนเปลี่ยน migration
 
 </details>
+
+## Phase 11 · ข้อมูลย้อนหลัง
+
+ตรวจชื่อช่อง DDL หกตาราง 35 + 5 + 28 + 4 + 5 + 7 = 84 ช่อง ตัวอ่าน data_all รับทั้ง on_pt และ pt_on โดยไม่ยอมให้ส่งทั้งคู่ในไฟล์เดียว แยกวันที่ต้นทางจากวันที่แก้ข้อมูลและตรวจ parent ของเวรบ่ายด้วย legacy_shift_id ใช้ schema 0009 เดิม · [ผล Phase 11](phases/PHASE-11-MIGRATION.md)

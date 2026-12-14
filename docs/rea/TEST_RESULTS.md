@@ -93,3 +93,7 @@ PHP ตรง 467/471 ช่องและต่างโดยตั้งใ�
 ## Phase 10 · PDF และ Excel XML
 
 R01–R15 และ 7 กรณีเสริมผ่าน Chromium และตัวอ่านไฟล์จริง PDF 22 ไฟล์ 64 หน้า A4 แนวนอน เทียบ 4,047/4,047 ช่อง Excel XML 22 ไฟล์เทียบ 3,393/3,393 ช่อง รวม Number 2,527 ช่อง ตรวจสิทธิ์เพิ่ม 2 ขอบเขตและเปิด XML ตัวอย่าง 7 ไฟล์ด้วย LibreOffice Calc Regression backend 66, UI 76, R09 12/12, P1 278 HTTP/96 ค่า, workflow 683 และ Phase 2–9 ผ่าน Webpack 12 routes ผ่านด้วย Sarabun ในเครื่อง [ผลรายงานและคำสั่ง](phases/PHASE-10-DOCUMENTS.md)
+
+## Phase 11 · ข้อมูลย้อนหลัง
+
+ผ่าน 31/31 แถวหลัก กระทบยอดหกตารางทั้งก่อนและหลัง restore ข้ามซ้ำ 31/31 รายการ กู้ก่อนและหลังตรง 18 ตารางต่อฐาน พบความคลาดเคลื่อนจำลอง 6/6 Backend 73 UI 76 workflow 683 Phase 2–10 ผ่าน Webpack 12 routes ผ่านเฉพาะฟอนต์ในเครื่อง Build ปกติ exit 1 · [ผล Phase 11](phases/PHASE-11-MIGRATION.md)

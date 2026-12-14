@@ -1,6 +1,8 @@
 # การวิเคราะห์ระบบรายงานผู้ป่วยใน
 
-[Phase 10 · PDF และ Excel R01–R15](phases/PHASE-10-DOCUMENTS.md) · [งานส่งต่อ Phase 11](NEXT_TASK.md)
+[Phase 11 · ย้ายข้อมูลย้อนหลัง 6 ตารางและกู้คืน](phases/PHASE-11-MIGRATION.md) · [คู่มือ CLI](../../backend/docs/legacy_import.md) · [Phase 12 รอคำสั่ง](NEXT_TASK.md)
+
+[Phase 10 · PDF และ Excel R01–R15](phases/PHASE-10-DOCUMENTS.md)
 
 [Phase 9 · R13–R15 ตัวชี้วัด](phases/PHASE-09-INDICATORS.md) · [งานส่งต่อ Phase 10](NEXT_TASK.md)
 

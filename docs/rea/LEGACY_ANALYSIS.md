@@ -25,3 +25,7 @@
 - ผล REA เป็น static parse และ semantic graph ที่มีขอบเขต alias selection ผล PHP/SQL ในเอกสารนี้มาจากการอ่าน source หลักฐานดิบอยู่นอก Git
 
 รายละเอียดวงจรอยู่ใน [กฎธุรกิจ](BUSINESS_RULES.md) และผลทดสอบจาก API ใน [TEST_RESULTS](TEST_RESULTS.md)
+
+## Phase 11 · ข้อมูลย้อนหลัง
+
+ตรวจ session ที่ใช้ user_login, INSERT ประวัติแยกจาก UPDATE สถานะ และ REPLACE ตามคีย์วัน/เดือนของตัวชี้วัด ไม่พบคำสั่ง INSERT ข้อมูลปฏิบัติงานใน DDL ทั้งหกตาราง ดูหลักฐานแยกรายไฟล์ · [ผล Phase 11](phases/PHASE-11-MIGRATION.md)
