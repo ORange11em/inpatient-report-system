@@ -101,3 +101,7 @@ R01–R15 และ 7 กรณีเสริมผ่าน Chromium และ
 ## Phase 12 · 14 ธันวาคม 2569
 
 [ผลจริง แยกคำสั่งและช่องทาง](FINAL_QA.md) · [วิธีรันซ้ำ](phases/PHASE-12-QA.md) ผล build และ R09 ในช่วงแรกของเอกสารเป็นประวัติก่อนแก้
+
+## Phase 12 Fix QA · 14 ธันวาคม 2569
+
+[รายงานผลตรวจรับและตารางครบชุด](PHASE12_FIX_QA.md) — ทวนซ้ำหลังเสริม `ShellFrame.jsx` (`2a98410`) และชุด Regression Tests (`800518a`): Backend 73/73, Frontend 76/76, Production Build 12/12 Routes (Turbopack, `@fontsource/sarabun` 400–700), R09 0/12, Daily Workflow 683, E2E Browser (`daily-workflow` 8/35, `daily-readback` 5/14, `phase12` 105), Mock HTTP Browser (`entry-editing` 20, `history` 16, `indicators` 18, `reports` 18, `text-size` 9 groups: Sarabun 400–700, Login Alert 16/18/20px, Sticky Header 0/21 overlap, Sticky News 0/9), Phase 10 `--responsive` 278 HTTP / 96 values / **315/315 responsive**, เปิดซ้ำหลังปิด Browser 22 PDF (64 หน้า, 4,047 ช่อง) + 24 Excel XML (22 หลัก 3,393 ช่อง / 2,527 numeric + 2 สิทธิ์), Negative Tests 8/8, Fault-Injection 3/3 และ PHP Comparison 1,882 (207 explained, 0 unexpected) ผ่านครบ exit 0

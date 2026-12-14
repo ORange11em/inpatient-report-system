@@ -63,3 +63,7 @@ UNVERIFIED จำนวนซ้ำ ค่า NULL วันที่ ศัก�
 K01 FIXED ใช้ Sarabun จาก dependency ในเครื่อง ไม่ต้องตั้ง NEXT_FONT_GOOGLE_MOCKED_RESPONSES แล้ว K08 ทดสอบบน Linux ได้ด้วย PostgreSQL, PHP CLI และ socket MariaDB แยก ข้อจำกัดรุ่นเก่ายังคงอยู่ ดู [รายการที่ยังไม่รับรอง](FINAL_QA.md)
 
 พบ PDF R01 และ XML R09 ในไดเรกทอรีทดสอบหนึ่งรอบมีไบต์ศูนย์เมื่อเปิดซ้ำภายหลัง ยังระบุสาเหตุไม่ได้ ให้ยืนยันความสมบูรณ์จากไฟล์จริงทุกครั้ง รวมถึงเครื่องปลายทางช่วง UAT ชุดทดสอบเพิ่มการอ่านกลับและปฏิเสธไฟล์ที่เสียแล้ว
+
+### ทวนซ้ำ Phase 12 Fix QA · 14 ธันวาคม 2569
+
+ยกระดับ `verify-report-documents.py` ให้ตรวจ raw bytes PDF (`%PDF-`, `%%EOF`, ไม่ขึ้นต้น NUL) และโครงสร้าง Excel XML เต็มรูปแบบหลังปิด Browser ทั้ง 24 ฉบับ (22 หลัก + 2 สิทธิ์) พร้อม `--negative-tests` 8/8 กรณี (PDF/XML 0 bytes, header/syntax เสีย, truncated, NUL bytes) ผ่านครบ exit 0 ไม่พบไฟล์เสียในรอบใหม่ ข้อจำกัดทางธุรกิจ (R06/R08, R07, R09 F36, ข้อมูลจริง, เครื่องพิมพ์/Excel จริง) คงเดิม ดู [PHASE12_FIX_QA.md](PHASE12_FIX_QA.md)

@@ -1,11 +1,11 @@
 # หลัง Phase 12 · รอรับรองเกณฑ์ทางธุรกิจ
 
-อ่าน [ผล QA](FINAL_QA.md), [ความคืบหน้า](PROGRESS.md), [รายการตรวจ](MASTER_CHECKLIST.md), [คำตัดสิน](DECISIONS.md), [ทะเบียนสูตร](FORMULA_CATALOG.md), [ปัญหาค้าง](KNOWN_ISSUES.md) และ [ขั้นตอนทวนผล](phases/PHASE-12-QA.md) พร้อม AGENTS.md, frontend/AGENTS.md, codex/rea/README.md และ [MASTER_PROMPT](../../codex/rea/MASTER_PROMPT.md) ตรวจ remote สาขาพัฒนาก่อนทำงาน
+อ่าน [ผล QA](FINAL_QA.md), [ผลทวนซ้ำและ Regression Fix QA](PHASE12_FIX_QA.md), [ความคืบหน้า](PROGRESS.md), [รายการตรวจ](MASTER_CHECKLIST.md), [คำตัดสิน](DECISIONS.md), [ทะเบียนสูตร](FORMULA_CATALOG.md), [ปัญหาค้าง](KNOWN_ISSUES.md) และ [ขั้นตอนทวนผล](phases/PHASE-12-QA.md) พร้อม AGENTS.md, frontend/AGENTS.md, codex/rea/README.md และ [MASTER_PROMPT](../../codex/rea/MASTER_PROMPT.md) ตรวจ remote สาขาพัฒนาก่อนทำงาน
 
 1. เจ้าของสถิติเตียงยืนยัน R06/R08 ว่าจะเลือกฐานรวมอย่างไรเมื่อจำนวนเตียงเปลี่ยน และ R07 ควรทำอย่างไรเมื่อยอดดึกวันที่ 1 ขาด ทวน [SQL และกรณีสลับลำดับ](bed-statistics/LEGACY_SQL_AMBIGUITY.md) ก่อนแก้ backend/app/reports.py และ backend/tests/run_phase6_statistics.py
 2. เจ้าของ R09 ยืนยัน [F36 และสูตรแยกช่องทาง](reports/R09.md) ก่อนแก้โค้ดรายงานและ backend/tests/run_phase7_productivity.py ตรวจ PHP พิมพ์/Excel ที่หยุดกลางทาง รวมถึง R03 กรณีไม่มีจำหน่าย อย่าใช้ตัวเลขจาก API แทนหลักฐานเดิม
-3. หลังมีคำตัดสิน อัปเดต DECISIONS, FORMULA_CATALOG, reports/Rxx, ค่าอิสระและทะเบียนผลต่าง ทวน R01–R15 ใหม่ทั้งจอ พิมพ์ PDF และ XML พร้อมสิทธิ์และจอทั้ง 7 ขนาด ใช้ข้อมูลจำลองบนฐานแยกเท่านั้น
-4. ทวนการจัดเก็บไฟล์บนเครื่องปลายทางตาม [ปัญหาค้าง](KNOWN_ISSUES.md) และเปิด PDF/XML จากดิสก์ซ้ำทุกครั้ง
+3. หลังมีคำตัดสิน อัปเดต DECISIONS, FORMULA_CATALOG, reports/Rxx, ค่าอิสระและทะเบียนผลต่าง ทวน R01–R15 ใหม่ทั้งจอ พิมพ์ PDF และ XML พร้อมสิทธิ์และจอทั้ง 7 ขนาด × 3 ระดับข้อความ (315 กรณี) ใช้ข้อมูลจำลองบนฐานแยกเท่านั้น
+4. ทวนการจัดเก็บไฟล์บนเครื่องปลายทางตาม [ปัญหาค้าง](KNOWN_ISSUES.md) และเปิด PDF/XML จากดิสก์ซ้ำทุกครั้งพร้อม `--negative-tests`
 5. ก่อนอนุมัติใช้จริงต้องมี UAT และแผนตรวจความครบของข้อมูล บัญชีและการกู้คืน ดู [Phase 11](phases/PHASE-11-MIGRATION.md) ผลซ้อมจำลองมีข้อยกเว้นที่คาด 3 รายการ ยังไม่ครอบคลุมข้อมูลจริง ห้าม merge หรือ deploy ตามงานนี้
 
 ## คำสั่งเริ่มตรวจจาก root

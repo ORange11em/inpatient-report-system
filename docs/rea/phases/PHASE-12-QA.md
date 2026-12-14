@@ -62,13 +62,13 @@ done
 export REPORT_PARITY_OUT="$qa/documents"
 export PHP_BIN="${PHP_BIN:-php}" MARIADB_BASEDIR="${MARIADB_BASEDIR:-/usr}"
 (cd backend && "$py" -m tests.run_phase10_documents --pg-bin "$PG_BIN" --out "$REPORT_PARITY_OUT" --responsive)
-python3 frontend/tests/browser/verify-report-documents.py "$REPORT_PARITY_OUT/browser-results.json"
+"$py" frontend/tests/browser/verify-report-documents.py "$REPORT_PARITY_OUT/browser-results.json" --negative-tests
 (cd backend && "$py" tests/check_legacy_daily.py --php "$PHP_BIN")
 (cd backend && "$py" tests/legacy_report_probe.py)
 (cd backend && "$py" tests/compare_report_evidence.py)
 (cd backend && "$py" -m tests.run_phase6_legacy)
 ```
 
-ให้รัน verify-report-documents.py หลัง browser ปิดเสมอ เก็บ manifest พร้อมโฟลเดอร์ exports และ pdf ในตำแหน่งเดิม โปรแกรมจะเปิด XML ทั้ง 22 ฉบับและอีก 2 ฉบับที่แยกสิทธิ์ และตรวจเนื้อหา PDF อีกครั้ง ผลผ่านของ browser เพียงอย่างเดียวไม่ได้ยืนยันไฟล์ที่เก็บลงดิสก์ หากไฟล์เสียให้เก็บผลล้มเหลวนั้นแยกและสร้างหลักฐานใหม่ในไดเรกทอรีใหม่ ห้ามคัดลอกเอกสารเก่ามาทับ
+ให้รัน `verify-report-documents.py --negative-tests` หลัง browser ปิดเสมอ เก็บ manifest พร้อมโฟลเดอร์ exports และ pdf ในตำแหน่งเดิม โปรแกรมจะเปิด XML ทั้ง 22 ฉบับและอีก 2 ฉบับที่แยกสิทธิ์ ตรวจโครงสร้างครบทุกช่อง (3,393 ช่อง, 2,527 numeric, ขอบเขตสิทธิ์, ไม่มี NUL bytes), ตรวจเนื้อหา PDF ทั้ง 22 ฉบับ (64 หน้า, 4,047 ช่อง) อีกครั้ง และรัน Negative Tests 8 กรณีบนสำเนาชั่วคราวแยก ผลผ่านของ browser เพียงอย่างเดียวไม่ได้ยืนยันไฟล์ที่เก็บลงดิสก์ หากไฟล์เสียให้เก็บผลล้มเหลวนั้นแยกและสร้างหลักฐานใหม่ในไดเรกทอรีใหม่ ห้ามคัดลอกเอกสารเก่ามาทับ ดูผลทวนซ้ำล่าสุด (315 responsive cases, 0/21 sticky header overlap, 8/8 negative tests) ใน [PHASE12_FIX_QA](../PHASE12_FIX_QA.md)
 
 ตัวเทียบใช้หลักฐาน P1 สองระบบในไดเรกทอรีเดียวกัน ตรวจจำนวนรายการและค่าคู่ตามทะเบียน Phase 5 ส่วนช่องที่ PHP เดิมล้มให้ดู exit ของเอกสารรายฉบับใน [FINAL_QA](../FINAL_QA.md) ด้วย การรัน probe สำเร็จไม่ได้รับรองว่า PHP สร้างรายงานครบทุกฉบับ

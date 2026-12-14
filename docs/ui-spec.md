@@ -368,3 +368,4 @@ Layout ตามพื้นที่จริง (container queries)
 - ตารางอัตราการครองเตียงแสดงครบทุกคอลัมน์ที่ 1920px, จอเล็กกว่าเลื่อนในกรอบได้โดยคอลัมน์หอผู้ป่วยค้างอยู่
 - Lighthouse Accessibility ≥ 95 ทุกหน้า และ contrast ผ่าน WCAG AA
 - ทุกตาราง/การ์ดมี loading, empty และ error state
+- บันทึกผลตรวจรับ Phase 12 Fix QA (14 ธันวาคม 2569): ยืนยัน Sarabun `@fontsource/sarabun` 400–700 ไม่พึ่ง Google Fonts, ข้อความแจ้งเตือนหน้าเข้าสู่ระบบ `.login-panel [role="alert"]` 16/18/20px ครบ 3 ระดับ, ตารางรายงาน 15 ฉบับ × 7 ขนาดจอ × 3 ระดับข้อความ (315/315 กรณี) ไม่ล้นหน้า/ไม่ตัดเซลล์ และ Sticky Header ไม่ทับแถบเวร (0/21 กรณี) ดูหลักฐานใน [docs/rea/PHASE12_FIX_QA.md](rea/PHASE12_FIX_QA.md)

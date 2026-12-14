@@ -61,3 +61,8 @@
 ## Phase 12 · 14 ธันวาคม 2569
 
 แก้ build ฟอนต์ไทย ขนาดข้อความแจ้งเตือน ตารางรายงานบนจอ และหัวหน้าจอที่ทับแถบเวรเมื่อเลื่อน เพิ่ม Chromium E2E สำหรับผู้ดูแล เวรบ่าย ตัวชี้วัด และ logout ขยาย viewport เป็น 7 ความกว้าง รองรับ PostgreSQL และ MariaDB บน Linux ในชุดทดสอบ ตรวจผลต่างตามหลักฐาน Phase 5 [รายละเอียด](FINAL_QA.md)
+
+## Phase 12 Fix QA · 14 ธันวาคม 2569
+
+- `2a98410` เสริม defensive guard ใน `ShellFrame.jsx` (null guard, `lastHeight` deduplication, `ResizeObserver` fallback) สำหรับวัดความสูงหัวหน้าจอจริง
+- `800518a` ยกระดับ Regression Tests (`text-size.cjs`, `report-parity.cjs`, `verify-report-documents.py`): ตรวจ Sarabun 400–700, Login Alert 3 ระดับ (16/18/20px), Sticky Header 21/21 + Sticky News 9/9, Responsive รายงาน **315/315 กรณี** (15×7×3 รวม 360px/390px Table View), เปิดซ้ำ 22 PDF + 24 Excel XML หลังปิด Browser ครบโครงสร้าง และเพิ่ม `--negative-tests` ตรวจปฏิเสธไฟล์เสีย 8/8 กรณี ดู [PHASE12_FIX_QA.md](PHASE12_FIX_QA.md)

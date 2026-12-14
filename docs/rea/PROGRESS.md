@@ -1,5 +1,16 @@
 # ความคืบหน้า
 
+## Phase 12 Fix QA · ทวนซ้ำ 5 งานและขยาย Regression Tests 14 ธันวาคม 2569
+
+- Current Phase 12 (Fix QA) · Current Report R01–R15, Login, Entries และเอกสารส่งออก · Current Branch `feature/rea-inpatient-migration`
+- Last Verified Commit โค้ดและชุดทดสอบ [`2a98410`](https://github.com/ORange11em/inpatient-report-system/commit/2a98410) (`ShellFrame.jsx` ResizeObserver guard) และ [`800518a`](https://github.com/ORange11em/inpatient-report-system/commit/800518a) (Regression Tests 315 responsive / 21 sticky / 3 login alert / 8 negative tests) บนฐาน `a59704e`
+- Completed Tasks ยืนยันซ้ำ Task 1 (`@fontsource/sarabun` 400–700), Task 2 (Login Alert 16/18/20px × 7 ขนาดจอ), Task 3 (รายงาน 315/315 กรณี), เสริม guard Task 4 (`ShellFrame.jsx`, 0/21 overlap + 0/9 sticky news), และยกระดับ Task 5 (`text-size.cjs`, `report-parity.cjs`, `verify-report-documents.py` + Negative Tests 8/8 + Fault-Injection 3/3)
+- Modified Files `frontend/components/shell/ShellFrame.jsx`, `frontend/tests/browser/{text-size.cjs,report-parity.cjs,verify-report-documents.py}` และเอกสาร QA ใน [PHASE12_FIX_QA](PHASE12_FIX_QA.md)
+- Tests Passed backend 73/73, UI 76/76, build 12/12, R09 0/12, workflow 683, E2E (`daily-workflow` 8/35, `daily-readback` 5/14, `phase12` 105), Mock HTTP (`entry-editing` 20, `history` 16, `indicators` 18, `reports` 18, `text-size` 9 groups/21 sticky/9 news/3 alert), Phase 10 `--responsive` (278 HTTP, 96 values, **315/315 responsive**), PDF 22/64 หน้า/4,047 ช่อง, Excel XML 24 ฉบับ (22 หลัก 3,393 ช่อง/2,527 numeric + 2 สิทธิ์), Negative Tests 8/8, Fault-Injection 3/3, PHP comparison 1,882 (207 explained, 0 unexpected)
+- Tests Failed 0 ในชุดระบบใหม่ (PHP เดิมยังคง 5/61 exit 255 ที่ R09 print/excel และ R03 bed-edge-zero ตามเดิม)
+- Remaining Issues / Blocked Items เงื่อนไขธุรกิจ R06/R08 ฐานเตียงรวม, R07 ยอดดึกขาด, R09 F36 และการทำ UAT/ข้อมูลจริงยังคง BLOCKED ก่อนเปิดใช้งานจริง
+- Next Task [รับรองเกณฑ์ทางธุรกิจและทวนผล](NEXT_TASK.md) · [รายงาน Phase 12 Fix QA](PHASE12_FIX_QA.md)
+
 ## Phase 12 · ตรวจรับบนข้อมูลจำลอง 14 ธันวาคม 2569
 
 - Current Phase 12 · Current Report R01–R15 และวงจรบันทึกข้อมูล · Current Branch `feature/rea-inpatient-migration`

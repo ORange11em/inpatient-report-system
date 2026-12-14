@@ -14,4 +14,4 @@
 | 9 | R13–R15 ตัวชี้วัด | [VERIFIED ตามชุดทดสอบ](phases/PHASE-09-INDICATORS.md) · D08 · Excel R15 ใหม่ตรงชนิด |
 | 10 | ตรวจเอกสารพิมพ์และ Excel จริง R01–R15 | [VERIFIED ตามชุดทดสอบ](phases/PHASE-10-DOCUMENTS.md) · 22 PDF และ 22 XML · ข้อจำกัด PHP แยกช่องทาง |
 | 11 | ซ้อมนำเข้า กระทบยอด รันซ้ำและกู้คืน | [VERIFIED บนข้อมูลจำลอง](phases/PHASE-11-MIGRATION.md) · 31 แถว 6 ตาราง ตรวจคืน 18 ตารางสองชุด |
-| 12 | QA สิทธิ์และ regression | [FINAL_QA](FINAL_QA.md) · VERIFIED เฉพาะชุดทดสอบ · BLOCKED การใช้จริงและการรับรอง PHP ทุกช่องทาง |
+| 12 | QA สิทธิ์และ regression | [FINAL_QA](FINAL_QA.md) · [PHASE12_FIX_QA](PHASE12_FIX_QA.md) · VERIFIED เฉพาะชุดทดสอบ (315/315 responsive, 0/21 sticky overlap, 22 PDF + 24 XML, 8/8 negative tests) · BLOCKED การใช้จริงและการรับรอง PHP ทุกช่องทาง |
