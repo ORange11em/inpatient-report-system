@@ -1,3 +1,4 @@
+const { browserOptions, widths } = require('./browser-options.cjs');
 const fs=require('fs'),path=require('path'),os=require('os'),assert=require('node:assert/strict');
 const {pathToFileURL}=require('url');
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
@@ -19,7 +20,7 @@ let page;
 (async()=>{
  const view=await import(pathToFileURL(path.join(root,'frontend/lib/report-view.mjs')).href);
  const thai=await import(pathToFileURL(path.join(root,'frontend/lib/thai-date.mjs')).href);
- const browser=await chromium.launch({headless:true,...(process.env.CHROMIUM_BIN?{executablePath:process.env.CHROMIUM_BIN}:{channel:'msedge'})});
+ const browser=await chromium.launch({headless:true,...browserOptions});
  async function login(name){
   const context=await browser.newContext({viewport:{width:1440,height:1000},locale:'th-TH',timezoneId:'Asia/Bangkok',reducedMotion:'reduce',acceptDownloads:true});
   await context.route('**/api/v1/**',async route=>{
@@ -101,9 +102,16 @@ let page;
   assert.equal(await page.locator('.report-screen').isVisible(),false);
   await page.pdf({path:pdfFile,preferCSSPageSize:true,printBackground:true});
   await page.emulateMedia({media:'screen'});
-  if(item.matrix)for(const width of [360,768,1024,1440])for(const n of [100,125]){
+  if(item.matrix)for(const width of widths)for(const n of [100,125]){
    await page.setViewportSize({width,height:1000});await level(n);
    if(width===360){const button=page.getByRole('button',{name:'ตาราง',exact:true});await button.waitFor();await button.click();}
+   const overflow = await page.locator('.report-screen .ui-table').evaluate(async table => {
+     await document.fonts.ready;
+     return [...table.querySelectorAll('th,td')].filter(cell =>
+       cell.clientWidth && cell.scrollWidth > cell.clientWidth + 1
+     ).map(cell => cell.cellIndex);
+   });
+   assert.deepEqual(overflow, [], key+' overflowing columns '+width+'/'+n);
    const m=await page.evaluate(()=>({client:document.documentElement.clientWidth,scroll:document.documentElement.scrollWidth,table:[...document.querySelectorAll('.report-screen .ui-table-scroll')].map(e=>{e.scrollLeft=e.scrollWidth;return {client:e.clientWidth,scroll:e.scrollWidth,left:e.scrollLeft};})}));
    assert.equal(m.client,m.scroll,key+' page overflow '+width+'/'+n);if(width===360)assert.ok(m.table.every(t=>t.scroll<=t.client||t.left>0),key+' table can scroll');sizes.push({key,width,level:n,...m});
    if(width===360&&n===125)await page.screenshot({path:path.join(out,key+'-360-125.png')});

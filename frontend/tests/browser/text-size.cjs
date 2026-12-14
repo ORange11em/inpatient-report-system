@@ -1,3 +1,4 @@
+const { browserOptions, widths } = require('./browser-options.cjs');
 const fs = require('fs'), path = require('path'), assert = require('node:assert/strict');
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const fixtures = require('./report-fixtures.cjs');
@@ -23,6 +24,10 @@ async function services(route) {
   else if(p==='/auth/login') {status=401;body={detail:'invalid_credentials'};}
   else if(p==='/wards') body=fixtures.wards.slice(0,2);
   else if(p==='/shifts') body=fixtures.shifts;
+  else if(p==='/entries/status-counts' && method==='GET') {
+    const entries=rows(), confirmed=entries.filter(row=>row.status==='confirmed').length;
+    body={all:entries.length, confirmed, unconfirmed:entries.length-confirmed};
+  }
   else if(p==='/entries/pending-count') body={count:1};
   else if(p==='/news') body=[{id:'synthetic-news',title:'ประกาศสำหรับทดสอบ',body:'ตัวเลขสมมติเท่านั้น',published:true,version:1,created_at:'2026-11-20T03:00:00Z'}];
   else if(p==='/entry-form') body={entry:{...counters,id:'synthetic-entry',ward_id:u.searchParams.get('ward_id'),service_date:u.searchParams.get('service_date'),shift_type_id:Number(u.searchParams.get('shift_type_id')),status:'unconfirmed',version:1,specialties:[]},pt_on:10,nb_on:0,amount_bed:30,source_date:null,source_shift_id:null,pressure:{stage2_4_cases:1,at_risk_patient_days:10},readmission:{readmit_count:1,discharge_count:20}};
@@ -85,7 +90,7 @@ async function printMetrics(page) {
   await page.emulateMedia({media:'screen'});return value;
 }
 (async()=>{
- const browser=await chromium.launch({headless:!zoom,channel:'msedge',args:zoom?['--window-size=1440,1000']:[]});
+ const browser=await chromium.launch({headless:!zoom,...browserOptions,args:zoom?['--window-size=1440,1000']:[]});
  let activePage;
  try {
   const context=await browser.newContext({viewport:zoom?null:{width:1440,height:1000},locale:'th-TH',timezoneId:'Asia/Bangkok',reducedMotion:'reduce',acceptDownloads:true});
@@ -104,27 +109,29 @@ async function printMetrics(page) {
     fs.writeFileSync(path.join(out,'zoom-result.json'),JSON.stringify({before,after,checks:['native browser zoom 200% with text level 125%, no page overflow, save succeeded'],errors,unexpected},null,2));
     console.log('PASS zoom',after);await page.waitForTimeout(15000);return;
   }
-  for(const width of [360,768,1024,1440]) {
-    await page.setViewportSize({width,height:1000});
-    for(const route of routes) {
-      await load(page,route);const pair={route,width};
+  for(const route of routes) {
+    await page.setViewportSize({width:1440,height:1000});
+    await load(page,route);
+    for(const width of widths) {
+      await page.setViewportSize({width,height:1000});
+      const pair={route,width};
       for(const n of [100,125]) {
         await level(page,n);await page.evaluate(()=>scrollTo(0,0));
         const m=await measure(page);assert.equal(m.scroll,m.client,JSON.stringify({route,n,...m}));pair[n]=m;
         assert.ok(m.control.x>=0&&m.control.right<=width+1);
-        await page.screenshot({path:path.join(out,`${route==='/'?'home':route.split('?')[0].slice(1)}-${width}-${n}.png`)});
+        if (process.env.QA_SCREENSHOTS) await page.screenshot({path:path.join(out,`${route==='/'?'home':route.split('?')[0].slice(1)}-${width}-${n}.png`)});
       }
       for(const field of ['input','entryInput','table','heading','label','button','menu']) if(pair[100][field]&&pair[125][field]) assert.ok(Math.abs(pair[125][field]/pair[100][field]-1.25)<.01,JSON.stringify({route,width,field,before:pair[100][field],after:pair[125][field]}));
       sizes.push(pair);
     }
   }
   fs.writeFileSync(path.join(out,'measurements.json'),JSON.stringify(sizes,null,2));
-  checks.push('7 routes × 4 widths × 2 levels: no page overflow, measured fonts grow 25%');
+  checks.push('7 routes × 7 widths × 2 levels: no page overflow, measured fonts grow 25%');
   await load(page,'/login');await level(page,100);
   assert.equal(await page.getByRole('button',{name:'ลดขนาดตัวอักษร',exact:true}).isDisabled(),true);
   const increase=page.getByRole('button',{name:'เพิ่มขนาดตัวอักษร',exact:true});await page.getByRole('button',{name:'ขนาดปกติ',exact:true}).focus();await page.keyboard.press('Tab');assert.ok(await increase.evaluate(e=>e===document.activeElement));await page.keyboard.press('Enter');
   assert.match(await page.locator('.text-size-control [role=status]').innerText(),/112.5%/);
-  assert.equal(await page.locator('.login-card input').first().evaluate(e=>Number.parseFloat(getComputedStyle(e).fontSize)),18);
+  assert.equal(await page.locator('.login-panel input').first().evaluate(e=>Number.parseFloat(getComputedStyle(e).fontSize)),18);
   assert.equal(await increase.evaluate(e=>getComputedStyle(e).outlineStyle),'solid');
   await page.keyboard.press('Space');assert.equal(await increase.isDisabled(),true);
   await page.getByRole('button',{name:'ลดขนาดตัวอักษร',exact:true}).click();assert.match(await page.locator('.text-size-control [role=status]').innerText(),/112.5%/);
@@ -139,9 +146,9 @@ async function printMetrics(page) {
   console.log('Responsive matrix and preference checks passed');
   await load(page,'/login');const alertFonts=[];
   for(const target of [100,125]) {
-    await level(page,target);await page.getByLabel('ชื่อบัญชี',{exact:true}).fill('synthetic-only');await page.getByLabel('รหัสผ่าน',{exact:true}).fill('synthetic-only');
-    await page.getByRole('button',{name:'เข้าสู่ระบบ',exact:true}).click();await page.locator('.login-card [role=alert]').waitFor();
-    alertFonts.push(await page.locator('.login-card [role=alert]').evaluate(e=>Number.parseFloat(getComputedStyle(e).fontSize)));
+    await level(page,target);await page.locator('[autocomplete=username]').fill('synthetic-only');await page.locator('[autocomplete=current-password]').fill('synthetic-only');
+    await page.getByRole('button',{name:'เข้าสู่ระบบ',exact:true}).click();await page.locator('.login-panel [role=alert]').waitFor();
+    alertFonts.push(await page.locator('.login-panel [role=alert]').evaluate(e=>Number.parseFloat(getComputedStyle(e).fontSize)));
   }
   assert.deepEqual(alertFonts,[16,20]);checks.push('login alert text grows 16→20px with fictitious rejected credentials');
   await page.setViewportSize({width:360,height:1000});
