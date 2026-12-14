@@ -40,8 +40,7 @@
 .shell-breadcrumb [aria-current="page"] { color: var(--color-text); font-weight: var(--weight-medium); }
 .shell-frame:has(.ui-breadcrumbs) .shell-breadcrumb { display: none; }
 .shell-date { margin: 0; color: var(--color-muted); font-size: var(--text-sm); }
-.shell-header-tools { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-3); align-items: center; min-width: 0; }
-.shell-header:not(:has(.text-size-control--header)) .shell-header-tools { margin-left: auto; }
+.shell-header-tools { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-3); align-items: center; min-width: 0; margin-left: auto; }
 .shell-ward { width: var(--drawer-width); max-width: min(30vw, var(--drawer-width)); min-width: 0; }
 .shell-ward .ui-field { gap: var(--space-1); }
 .shell-connection-wrap { display: flex; align-items: center; gap: var(--space-1); }
