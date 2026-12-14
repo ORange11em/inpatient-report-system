@@ -66,7 +66,9 @@ assert.ok(['localhost', '127.0.0.1'].includes(new URL(config.ui).hostname));
           text: c.textContent, type: c.getAttributeNS('urn:schemas-microsoft-com:office:spreadsheet', 'Type')
         })));
       }, fs.readFileSync(exported, 'utf8'));
-      const index = rows[2].findIndex(c => c.text === 'คงเหลือ PT');
+      const header = rows.find(row => row[0]?.text === 'หอผู้ป่วย');
+      assert.ok(header);
+      const index = header.findIndex(c => c.text === 'คงเหลือ PT');
       assert.ok(index >= 0);
       assert.deepEqual(rows.at(-1)[index], {text: String(expected), type: 'Number'});
       result.checks.push({actor, xmlTotalPT: expected, xmlNumeric: true, printScopeCorrect: true});

@@ -173,6 +173,35 @@ test("รายงานใช้จำนวนทศนิยมของค�
   assert.match(xml, /<Data ss:Type="Number">9000000000<\/Data>/);
 });
 
+test("Excel คงชื่อโรงพยาบาล ช่วง ขอบเขต สถานะ และทศนิยมตามคอลัมน์", () => {
+  const result = {
+    kind: "monthly", title: "รายงานประจำเดือน", period: "พฤศจิกายน 2569",
+    scope: "หอ ก & ข", statusText: "ยืนยันแล้ว",
+    columns: ["หอผู้ป่วย", "เฉลี่ยนอน PT", "เฉลี่ยนอน NB", "ครองเตียง (%)", "เตียง"],
+    rows: [["หอ ก", 1, 0, 25.5, null]],
+  };
+  const xml = spreadsheetXML(result);
+  const firstRows = [...xml.matchAll(/<Row><Cell><Data ss:Type="String">([^<]*)<\/Data>/g)]
+    .map(match => match[1]).slice(0, 6);
+  assert.deepEqual(firstRows, [result.title, "โรงพยาบาลอากาศอำนวย", result.period, "หอ ก &amp; ข", result.statusText, "หอผู้ป่วย"]);
+  assert.match(xml, /<Style ss:ID="Decimal2"><NumberFormat ss:Format="#,##0\.00"\/><\/Style>/);
+  assert.match(xml, /<Style ss:ID="Decimal3"><NumberFormat ss:Format="#,##0\.000"\/><\/Style>/);
+  assert.match(xml, /<Cell ss:StyleID="Decimal3"><Data ss:Type="Number">1<\/Data>/);
+  assert.match(xml, /<Cell ss:StyleID="Decimal2"><Data ss:Type="Number">0<\/Data>/);
+  assert.match(xml, /<Cell ss:StyleID="Decimal2"><Data ss:Type="Number">25\.5<\/Data>/);
+  assert.match(xml, /<Cell><Data ss:Type="String"><\/Data><\/Cell><\/Row>/);
+  assert.equal(displayedReportCell(0, "เฉลี่ยนอน NB", "monthly"), "0.00");
+  assert.equal(displayedReportCell(1, "เฉลี่ยนอน PT", "census-month"), "1.00");
+});
+
+test("ใบพิมพ์ R02 ระบุหอและเวรในทุกส่วนของตาราง", () => {
+  const columns = ["หอผู้ป่วย", "เวร", ...Array.from({ length: 20 }, (v, i) => String(i + 1))];
+  const groups = printColumnGroups({ kind: "daily-all", columns });
+  assert.equal(groups.length, 3);
+  for (const group of groups) assert.deepEqual(group.slice(0, 2), [0, 1]);
+  assert.deepEqual(groups.flatMap(group => group.slice(2)), columns.map((_, i) => i).slice(2));
+});
+
 test("R06 แยกยอดศูนย์จากกรณีไม่มีหอและส่งออกขอบเขตพร้อมสถานะ", () => {
   const result = {kind: "turnover", title: "อัตราหมุนเวียนเตียง", period: "ปีงบประมาณ 2570",
     scope: "หอ ก & ข", statusText: "ยืนยันแล้ว", columns: ["หอผู้ป่วย","11/2569","รวมปี"],

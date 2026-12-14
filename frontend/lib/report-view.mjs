@@ -91,13 +91,18 @@ export function reportCellValue(value, column) {
   if (column === "หอผู้ป่วย") return cleanWardName(value);
   return ["วันที่", "วันที่ / ช่วง", "ช่วงข้อมูล"].includes(column) ? dateText(value) : value;
 }
+export function reportCellDigits(value, column, kind) {
+  if (kind === "monthly" && column === "เฉลี่ยนอน PT") return 3;
+  const ratio = ["occupancy", "skill-mix", "productivity", "readmission", "turnover", "los", "nursing-hours", "pressure"].includes(kind)
+    || /%|ร้อยละ|อัตราต่อ|ช่วงเตียงว่าง|จำหน่ายต่อเตียง/.test(column)
+    || column.startsWith("เฉลี่ยนอน");
+  return ratio || !Number.isInteger(value) ? 2 : 0;
+}
 export function displayedReportCell(value, column, kind) {
   const actual = reportCellValue(value, column);
   if (actual == null || actual === "") return "—";
   if (typeof actual !== "number") return kind === "occupancy" ? String(actual).replace(/ เวร$/, "") : actual;
-  const ratio = ["occupancy", "skill-mix", "productivity", "readmission", "turnover", "los", "nursing-hours", "pressure"].includes(kind) || /%|ร้อยละ|อัตราต่อ|ช่วงเตียงว่าง|จำหน่ายต่อเตียง/.test(column) || (["monthly", "census-month"].includes(kind) && column.startsWith("เฉลี่ยนอน"));
-  const digits = kind === "monthly" && column === "เฉลี่ยนอน PT" ? 3 : ratio || !Number.isInteger(actual) ? 2 : 0;
-  return formatThaiNumber(actual, { digits });
+  return formatThaiNumber(actual, { digits: reportCellDigits(actual, column, kind) });
 }
 /** PHP screen/print/Excel may have different formulas; never reuse the screen value silently. */
 export function reportForChannel(result, channel) {
@@ -119,26 +124,43 @@ export function reportFilename(result) {
 export function spreadsheetXML(result) {
   const escape = s => String(s ?? "").replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;");
   const isDailyAll = result.kind === "daily-all";
-  const rawRows = [
+  const header = [
     [result.title],
+    [REPORT_ORGANIZATION],
     [result.period],
+    [result.scope],
+    [result.statusText],
     ...(isDailyAll ? [["แพทย์เวร", ""], ["พยาบาลเวรตรวจการ", ""]] : []),
     result.columns.map(reportColumnLabel),
-    ...result.rows.map(row => row.map((cell, i) => reportCellValue(cell, result.columns[i]))),
-    ...(bedReportNotes[result.kind] ? [[result.scope, result.statusText], [bedReportNotes[result.kind]]] : []),
+  ];
+  const footer = [
+    ...(bedReportNotes[result.kind] ? [[bedReportNotes[result.kind]]] : []),
     ...(isDailyAll ? [["หากไม่มีรายชื่อตึก แสดงว่าในวันดังกล่าว ตึกยังไม่มีการบันทึกข้อมูล"]] : []),
   ];
-  const rows = rawRows.map(row => "<Row>" + row.map(cell =>
-    '<Cell><Data ss:Type="' + (typeof cell === "number" ? "Number" : "String") + '">' + escape(cell) + "</Data></Cell>"
-  ).join("") + "</Row>").join("");
+  const rowXML = (row, data = false) => "<Row>" + row.map((cell, i) => {
+    const column = result.columns[i];
+    const value = data ? reportCellValue(cell, column) : cell;
+    const numeric = typeof value === "number";
+    const digits = data && numeric ? reportCellDigits(value, column, result.kind) : 0;
+    const style = digits ? ' ss:StyleID="Decimal' + digits + '"' : "";
+    return "<Cell" + style + '><Data ss:Type="' + (numeric ? "Number" : "String") + '">' +
+      escape(value) + "</Data></Cell>";
+  }).join("") + "</Row>";
+  const styles = '<Styles><Style ss:ID="Decimal2"><NumberFormat ss:Format="#,##0.00"/></Style>' +
+    '<Style ss:ID="Decimal3"><NumberFormat ss:Format="#,##0.000"/></Style></Styles>';
+  const rows = header.map(row => rowXML(row)).join("") + result.rows.map(row => rowXML(row, true)).join("") +
+    footer.map(row => rowXML(row)).join("");
   return '<?xml version="1.0" encoding="UTF-8"?><?mso-application progid="Excel.Sheet"?>' +
     '<Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet">' +
-    '<Worksheet ss:Name="รายงาน"><Table>' + rows + "</Table></Worksheet></Workbook>";
+    styles + '<Worksheet ss:Name="รายงาน"><Table>' + rows + "</Table></Worksheet></Workbook>";
 }
 export function printColumnGroups(result) {
   const count = result.columns.length;
   if (count <= 16) return [Array.from({ length: count }, (_, i) => i)];
-  const fixed = ["daily", "monthly", "census-day", "census-month", "specialty"].includes(result.kind) ? [0, 1, 2] : [0];
+  const contextColumns = {
+    daily: 3, "daily-all": 2, monthly: 3, "census-day": 3, "census-month": 3, specialty: 3,
+  };
+  const fixed = Array.from({ length: contextColumns[result.kind] ?? 1 }, (_, i) => i);
   const rest = Array.from({ length: count }, (_, i) => i).filter(i => !fixed.includes(i));
   const groups = [];
   for (let i = 0; i < rest.length; i += 9) groups.push([...fixed, ...rest.slice(i, i+9)]);
