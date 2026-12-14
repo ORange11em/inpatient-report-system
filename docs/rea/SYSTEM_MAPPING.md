@@ -42,3 +42,7 @@ R06/R07 ใช้ GET /api/v1/reports/summary/turnover และ /los ส่ง 
 ## Phase 11 · ข้อมูลย้อนหลัง
 
 W07 · CSV → app/cli/import_legacy*.py → migration_batches และข้อมูลหกกลุ่ม → app/cli/reconcile_legacy*.py เพิ่ม reconcile_legacy_confirmations และตรวจ HTTP ด้วยสิทธิ์ผู้ดูแลกับผู้อ่านหอเดียวหลัง restore · [ผล Phase 11](phases/PHASE-11-MIGRATION.md)
+
+## Phase 12 · 14 ธันวาคม 2569
+
+[เส้นทางทดสอบ](phases/PHASE-12-QA.md) Chromium → Next.js → ส่งต่อคำขอ HTTP ของ browser ไป FastAPI บน loopback → PostgreSQL ชั่วคราว ตรวจ PHP/MariaDB อีกชุดด้วย fixture เดียวกัน ไม่มีการเปลี่ยน API ระบบจริง

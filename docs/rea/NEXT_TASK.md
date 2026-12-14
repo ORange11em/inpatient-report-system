@@ -1,4 +1,29 @@
-# Phase 12 · QA และ regression รอคำสั่ง
+# หลัง Phase 12 · รอรับรองเกณฑ์ทางธุรกิจ
+
+อ่าน [ผล QA](FINAL_QA.md), [ความคืบหน้า](PROGRESS.md), [รายการตรวจ](MASTER_CHECKLIST.md), [คำตัดสิน](DECISIONS.md), [ทะเบียนสูตร](FORMULA_CATALOG.md), [ปัญหาค้าง](KNOWN_ISSUES.md) และ [ขั้นตอนทวนผล](phases/PHASE-12-QA.md) พร้อม AGENTS.md, frontend/AGENTS.md, codex/rea/README.md และ [MASTER_PROMPT](../../codex/rea/MASTER_PROMPT.md) ตรวจ remote สาขาพัฒนาก่อนทำงาน
+
+1. เจ้าของสถิติเตียงยืนยัน R06/R08 ว่าจะเลือกฐานรวมอย่างไรเมื่อจำนวนเตียงเปลี่ยน และ R07 ควรทำอย่างไรเมื่อยอดดึกวันที่ 1 ขาด ทวน [SQL และกรณีสลับลำดับ](bed-statistics/LEGACY_SQL_AMBIGUITY.md) ก่อนแก้ backend/app/reports.py และ backend/tests/run_phase6_statistics.py
+2. เจ้าของ R09 ยืนยัน [F36 และสูตรแยกช่องทาง](reports/R09.md) ก่อนแก้โค้ดรายงานและ backend/tests/run_phase7_productivity.py ตรวจ PHP พิมพ์/Excel ที่หยุดกลางทาง รวมถึง R03 กรณีไม่มีจำหน่าย อย่าใช้ตัวเลขจาก API แทนหลักฐานเดิม
+3. หลังมีคำตัดสิน อัปเดต DECISIONS, FORMULA_CATALOG, reports/Rxx, ค่าอิสระและทะเบียนผลต่าง ทวน R01–R15 ใหม่ทั้งจอ พิมพ์ PDF และ XML พร้อมสิทธิ์และจอทั้ง 7 ขนาด ใช้ข้อมูลจำลองบนฐานแยกเท่านั้น
+4. ทวนการจัดเก็บไฟล์บนเครื่องปลายทางตาม [ปัญหาค้าง](KNOWN_ISSUES.md) และเปิด PDF/XML จากดิสก์ซ้ำทุกครั้ง
+5. ก่อนอนุมัติใช้จริงต้องมี UAT และแผนตรวจความครบของข้อมูล บัญชีและการกู้คืน ดู [Phase 11](phases/PHASE-11-MIGRATION.md) ผลซ้อมจำลองมีข้อยกเว้นที่คาด 3 รายการ ยังไม่ครอบคลุมข้อมูลจริง ห้าม merge หรือ deploy ตามงานนี้
+
+## คำสั่งเริ่มตรวจจาก root
+
+```bash
+py="$PWD/../.inpatient-rea/venv/bin/python"
+(cd backend && "$py" -m unittest discover -s tests -p 'test_*.py' -t .)
+(cd frontend && npm run test:ui)
+(cd frontend && npm run build)
+"$py" codex/rea/check_productivity.py
+```
+
+คาดว่า backend 73/73, UI 76/76, build 12/12 และ Productivity 12/12 ผ่าน ตามด้วยชุด browser และการเทียบ PHP ในคู่มือ เมื่อใช้ fixture เดิมควรพบผลต่าง 207 จาก 1,882 และความต่างนอกทะเบียน 0 ตรวจสาเหตุก่อนเปลี่ยนตัวเลขทุกครั้ง
+
+<details>
+<summary>ประวัติการส่งต่องานหลัง Phase 11 (ก่อนเริ่ม QA)</summary>
+
+### Phase 12 · QA และ regression รอคำสั่ง
 
 Phase 11 เสร็จบนฐานจำลอง โค้ดที่ตรวจ remote แล้ว `d399a726ad0227381d6f93b98751fbe6df5f064b` มีคอมมิตเอกสารตามหลัง ยังไม่ได้เริ่ม Phase 12
 
@@ -7,7 +32,7 @@ Phase 11 เสร็จบนฐานจำลอง โค้ดที่ต�
 3. อ่านและแก้ตามหลักฐานที่ `frontend/app/`, `frontend/components/`, `frontend/lib/`, `frontend/styles/`, `backend/app/{api,permissions,reports,occupancy}.py` เพิ่ม regression ใน `backend/tests/` และ `frontend/tests/browser/` ดู daily-workflow.cjs, entry-editing.cjs, history.cjs, indicators.cjs, report-parity.cjs, text-size.cjs เก็บไฟล์ดิบไว้นอก Git
 4. ตรวจเกณฑ์เตียง R06/R08 แถวรวมและข้อมูลดึกขาด R09 F36 ตามคำตัดสินล่าสุด คงความต่าง PHP พิมพ์/Excel ของ R09, R10, R14, R15 ห้ามใช้ PHP ที่ชี้ฐานจริงหรือแก้ค่าคาดหวังให้ผ่าน Phase 11 มีข้อยกเว้นจำลองที่คาด 3 รายการ และไม่มีหลักฐาน export จริง
 
-## คำสั่งเริ่มตรวจจาก root
+#### คำสั่งเริ่มตรวจจาก root
 
 ```bash
 py="$PWD/../.inpatient-rea/venv/bin/python"
@@ -137,6 +162,8 @@ Phase 7 เสร็จตาม [ผลตรวจ R09](phases/PHASE-07-PRODUC
 4. รัน backend unittest และ frontend unit ตาม baseline คาด 38 และ 50 ผ่านบน revision เดิม รัน `../.inpatient-rea/venv/bin/python codex/rea/check_productivity.py` คาด exit 1 และ R09 ต่าง 4/12 เพราะสูตรยังไม่อยู่ในขอบเขต Phase 2
 
 ผลและวิธีทำซ้ำของ Phase 1 อยู่ใน [TEST_RESULTS](TEST_RESULTS.md) และ [Known issues](KNOWN_ISSUES.md)
+
+</details>
 
 </details>
 

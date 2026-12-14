@@ -55,7 +55,7 @@ Header
 - (ถ้ามีข้อมูล) กราฟเล็กแนวโน้มอัตราครองเตียง 7 วันล่าสุด
 
 ## 3) Design System
-- ฟอนต์ไทยอ่านง่าย เช่น IBM Plex Sans Thai Looped, Noto Sans Thai Looped หรือ Sarabun (โหลดผ่าน next/font)
+- ฟอนต์ไทยอ่านง่าย เช่น IBM Plex Sans Thai Looped, Noto Sans Thai Looped หรือ Sarabun (ระบบปัจจุบันโหลดจาก @fontsource/sarabun ในเครื่อง)
 - ขนาดตัวอักษร: เนื้อหา 16px, ข้อความรอง ≥ 14px, ต่ำสุด 12px เฉพาะ badge/label, ช่อง input ≥ 16px (กัน iOS ซูมอัตโนมัติ)
 - line-height 1.6–1.7 สำหรับภาษาไทย ระวังปุ่ม/badge ที่ line-height ต่ำจนสระบนและวรรณยุกต์ถูกตัด
 - ตัวเลขใน KPI และตารางใช้ tabular-nums
@@ -159,7 +159,7 @@ Header
 # A. Foundation (ใช้ร่วมทุกหน้า)
 
 ## A1 Design tokens & Typography
-- ฟอนต์ไทยอ่านง่าย: IBM Plex Sans Thai Looped / Noto Sans Thai Looped / Sarabun (โหลดผ่าน next/font)
+- ฟอนต์ไทยอ่านง่าย: IBM Plex Sans Thai Looped / Noto Sans Thai Looped / Sarabun (ระบบปัจจุบันโหลดจาก @fontsource/sarabun ในเครื่อง)
 - ขนาด: ชื่อหน้า 24–28px · หัวการ์ด 18px · เนื้อหา 16px · ข้อความรอง ≥ 14px · ต่ำสุด 12px เฉพาะ badge · ช่องกรอก ≥ 16px (กัน iOS ซูม)
 - line-height 1.6–1.7 และเผื่อที่ให้สระบน/วรรณยุกต์ในปุ่ม badge และหัวตาราง
 - ตัวเลขใช้ tabular-nums ชิดขวาในตาราง คั่นหลักพัน ร้อยละทศนิยม 1 ตำแหน่ง

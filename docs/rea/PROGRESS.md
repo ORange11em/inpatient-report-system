@@ -1,5 +1,16 @@
 # ความคืบหน้า
 
+## Phase 12 · ตรวจรับบนข้อมูลจำลอง 14 ธันวาคม 2569
+
+- Current Phase 12 · Current Report R01–R15 และวงจรบันทึกข้อมูล · Current Branch `feature/rea-inpatient-migration`
+- Last Verified Commit โค้ดที่ตรวจ SHA ตรงกับ GitHub ก่อนเพิ่มตัวตรวจเอกสาร f2fa21e และบันทึกผล [ba53562ba5f7d3225a66c2327a0c0ce6ebe65bb2](https://github.com/ORange11em/inpatient-report-system/commit/ba53562ba5f7d3225a66c2327a0c0ce6ebe65bb2) บนฐานสาขา [4f70f2a](https://github.com/ORange11em/inpatient-report-system/commit/4f70f2a8a32a7b42839d795e91c962406bf75247) รวมการปรับ UI 4 คอมมิตหลัง c392cc8
+- Completed Tasks ทวน Phase 0–11 เทียบ PHP และ JS ด้วย REA ตรวจสูตร สิทธิ์ API และจอ ทดสอบเอกสารและย้ายข้อมูล แก้ build ฟอนต์ไทย ขนาดแจ้งเตือน ตารางล้นและส่วนหัวทับแถบเวร
+- Modified Files `frontend/app`, `frontend/components/shell/ShellFrame.jsx`, `frontend/styles`, `frontend/package*.json`, `frontend/tests/browser`, `backend/tests` และเอกสารที่เชื่อมจาก [FINAL_QA](FINAL_QA.md)
+- Tests Passed backend 73/73, UI 76/76, build 12/12, workflow 683 ข้อ, browser 7 ความกว้าง, PDF 22 และ Excel XML 22 ฉบับ นำเข้าจำลอง 31/31 แถว กู้คืน 18/18 ตารางสองรอบ
+- Tests Failed พบปัญหาที่แก้ในระบบใหม่และชุดทดสอบตาม [ผลแยกคำสั่ง](FINAL_QA.md) พบไฟล์เสีย R01 และ R09 หนึ่งรอบ สร้างใหม่ตรวจผ่าน ต้นเหตุยังไม่ยืนยัน ส่วน PHP จำนวน 5 จาก 61 ครั้งยังจบผิดพลาดที่ R03 และ R09 ผลเทียบ 1,882 รายการตรง 1,675 ต่าง 207
+- Remaining Issues / Blocked Items เงื่อนไข R06/R08, R07 และ R09 F36 ยังต้องยืนยัน ไม่รับรองการเปิดใช้งานจริง การย้ายข้อมูลจริง หรือความตรงกับ PHP ทุกกรณี
+- Next Task [รับรองเกณฑ์และทวนผล](NEXT_TASK.md) · [ขั้นตอนทดสอบ](phases/PHASE-12-QA.md)
+
 ## Phase 11 · เสร็จตามขอบเขตฐานทดสอบแยก 14 ธันวาคม 2569
 
 - Current Phase 11 · Current Report งานย้ายข้อมูล W07 ครบ 6 ตารางและทวน R01–R15 · Current Branch `feature/rea-inpatient-migration`
@@ -112,7 +123,7 @@ Build ปกติติด Google Fonts และ R09 ต่างเดิม 
 - Completed Tasks: ตรวจ PHP 56 ไฟล์ระดับ inventory/source, 20 หัวข้องาน, 46 สูตร/รายการคำนวณและวันที่, REA JavaScript 7 ไฟล์ และตรวจ legacy/new runtime ด้วยข้อมูลสมมติ
 - Modified Files: เอกสารหลัก 14 ไฟล์, เอกสารเฟส 2 ไฟล์, เอกสารรายงาน 15 ไฟล์
 - Tests Passed: backend 38/38, frontend 50/50, API workflow 683, HTTP report 276, browser รายงาน 15 ช่องทางจอ/พิมพ์/XML, legacy 56/61 calls
-- Tests Failed / Different: Build ปกติ Google Fonts, R09 4/12, ค่า API 6/94 และ PHP 5 จาก 61 ครั้งตาม [รายละเอียด](TEST_RESULTS.md)
+- Tests Failed / Different: Build ปกติ Google Fonts, R09 4/12, ค่า API 6/94 และ พบไฟล์เสีย R01 และ R09 หนึ่งรอบ สร้างใหม่ตรวจผ่าน ต้นเหตุยังไม่ยืนยัน ส่วน PHP จำนวน 5 จาก 61 ครั้งตาม [รายละเอียด](TEST_RESULTS.md)
 - Remaining Issues: ตัวอย่าง NB, R09, ฐานเตียงและชุดแสดงค่า 0/NULL ใน [ช่องว่าง](GAP_ANALYSIS.md)
 - Blocked Items: เอกสาร R09 แบบเต็มจาก PHP, ผลระบบ contentment จริง และการเทียบข้อมูลย้อนหลังจริง
 - Next Task: [Phase 2 จับคู่และทดสอบความถูกต้องของข้อมูล](NEXT_TASK.md)
