@@ -3,7 +3,7 @@
 Rehearses all 6 legacy operational tables (data_all, data_confirm, data_split_patient,
 pressure, readmit, tb_news) plus reconciliation, idempotency, real HTTP reports/news,
 and backup/restore/rollback. No production or patient data.
-// TODO: เชื่อม API — hospital export and owner acceptance remain separate gates.
+Hospital export and owner acceptance remain separate gates.
 """
 import argparse
 import asyncio
@@ -23,7 +23,7 @@ import run_daily_workflow as shared
 from run_legacy_confirmation_rehearsal import write_csv
 
 BACKEND = Path(__file__).resolve().parents[1]
-OUT = BACKEND.parent / "docs/rollout/rehearsal-result.json"
+
 
 
 def fixture_rows():
@@ -86,6 +86,22 @@ def supplement_fixtures():
         },
     ]
     return split_rows, pressure_rows, readmit_rows, news_rows
+
+
+async def table_digests(url):
+    """Compare every row, including rights, batch metadata and migration history, in memory."""
+    import asyncpg
+    db = await asyncpg.connect(url)
+    try:
+        tables = await db.fetch("SELECT tablename FROM pg_tables WHERE schemaname='public'")
+        digests = {}
+        for name, in tables:
+            quoted = name.replace('"', '""')
+            rows = await db.fetch(f'SELECT to_jsonb(t)::text FROM public."{quoted}" AS t ORDER BY 1')
+            digests[name] = hashlib.sha256(json.dumps([r[0] for r in rows]).encode()).digest()
+        return digests
+    finally:
+        await db.close()
 
 
 async def snapshot(url):
@@ -157,9 +173,22 @@ async def imports(url, source, history, account_map, split_path, pressure_path, 
     from app.cli.import_legacy_confirmations import run
     from app.cli.import_legacy_supplements import perform_table
     from app.cli.reconcile_legacy import reconcile
+    from app.cli.reconcile_legacy_confirmations import reconcile as reconcile_history
     from app.cli.reconcile_legacy_supplements import reconcile_table
 
+    for operation, arguments in (
+        (perform, (source, True, "unknown-operator")),
+        (run, (history, account_map, True, "unknown-operator")),
+        (perform_table, ("pressure", pressure_path, True, "unknown-operator")),
+    ):
+        try:
+            await operation(*arguments)
+        except RuntimeError as exc:
+            assert "--apply requires" in str(exc)
+        else:
+            raise AssertionError("import allowed without an active administrator")
     before = await snapshot(url)
+    assert not any(before[1].values())
     dry = await perform(source, False, None)
     assert dry["rows_would_import"] == 13 and dry["rows_failed"] == 0
     assert (await snapshot(url))[1] == before[1], "dry-run wrote rows"
@@ -174,6 +203,13 @@ async def imports(url, source, history, account_map, split_path, pressure_path, 
     assert after_dry[1]["legacy_confirmation_records"] == 0 and after_dry[1]["legacy_import_issues"] == 0
     confirmation_apply = await run(history, account_map, True, "rollout_admin")
     assert confirmation_apply["counts"]["rows_imported"] == 3
+
+    history_id = UUID(confirmation_apply["migration_batch_id"])
+    history_check = await reconcile_history(history, history_id, account_map)
+    assert history_check["match_status"] == "match" and history_check["events_matched"] == 3
+    assert history_check["exception_counts"] == {"confirmation_time_missing": 1, "legacy_account_unmapped": 1}
+    preview = await run(history, account_map, False, None)
+    assert preview["counts"]["rows_would_import"] == 0 and preview["counts"]["rows_skipped"] == 3
 
     # Supplemental 4 tables: dry-run -> apply -> reconcile
     supplements = {}
@@ -266,14 +302,31 @@ async def imports(url, source, history, account_map, split_path, pressure_path, 
     assert [rejected_pressure[k] for k in ("rows_seen", "rows_imported", "rows_skipped", "rows_failed")] == [2, 0, 0, 2]
     assert (await snapshot(url))[1]["pressure_daily"] == 4
 
+    duplicate = source.parent / "duplicates.csv"
+    base = dict(fixture_rows()[0], idate="2026-12-10", wage_type_id="1")
+    write_csv(duplicate, list(base), [base, dict(base, wage_type_id="01", nb_on="")])
+    dup = await perform(duplicate, False, None)
+    assert dup["rows_would_import"] == 0 and dup["error_reasons"] == {
+        "duplicate_source_business_key": 1, "blank_count_field": 1,
+    }
+    split_orphan = source.parent / "orphan.csv"
+    split = dict(supplement_fixtures()[0][0], idate="2026-12-11")
+    write_csv(split_orphan, list(split), [split])
+    orphan = await perform_table("data_split_patient", split_orphan)
+    assert orphan["error_reasons"] == {"afternoon_daily_entry_not_found": 1}
+
     # A blank bed snapshot is supported and must stay NULL, tested in a separate month.
     nullable = source.parent / "null-bed.csv"
     row = dict(fixture_rows()[0], idate="2026-12-04", amount_bed="")
-    write_csv(nullable, list(row), [row])
+    # Feed all 18 PHP suffix headers directly, independently of normalized CSV parsing.
+    legacy = {(k[3:] + "_" + k[:2] if k.startswith(("pt_", "nb_")) else k): v for k, v in row.items()}
+    write_csv(nullable, list(legacy), [legacy])
     null_result = await perform(nullable, True, "rollout_admin")
     assert null_result["rows_imported"] == 1
+    assert (await reconcile(nullable, UUID(null_result["migration_batch_id"])))["match_status"] == "match"
     final = await snapshot(url)
     null_row = next(r for r in final[0] if r["service_date"].isoformat() == "2026-12-04")
+    assert all(null_row[field] == int(row[field]) for field in row if field.startswith(("pt_", "nb_")))
     assert null_row["amount_bed"] is None and null_row["nb_move"] == 0
     return {
         "before": before[1],
@@ -282,6 +335,7 @@ async def imports(url, source, history, account_map, split_path, pressure_path, 
         "reconciliation": reconciliation,
         "confirmation_dry_run": confirmation_dry,
         "confirmation_apply": confirmation_apply,
+        "confirmation_reconciliation": history_check,
         "supplements": supplements,
         "rerun": rerun,
         "confirmation_rerun": confirmation_rerun,
@@ -385,14 +439,84 @@ def http_report(origin, credentials, reader, create_reader=True):
     return result
 
 
+async def introduce_drift(url):
+    """Only damage the disposable third copy after verifying both clean restores."""
+    import asyncpg
+    db = await asyncpg.connect(url)
+    try:
+        await db.execute("""
+            UPDATE daily_entries SET service_date = service_date + 365
+                WHERE shift_type_id IN (SELECT id FROM shift_types WHERE legacy_shift_id = 3);
+            UPDATE daily_entries SET legacy_updated_at = now(),
+                updated_by = (SELECT user_id FROM user_ward_roles LIMIT 1);
+            UPDATE legacy_confirmation_records SET entry_id = NULL, confirmed_at = NULL;
+            UPDATE pressure_daily SET stage2_4_cases = stage2_4_cases + 1;
+            UPDATE readmission_monthly SET legacy_service_date = NULL;
+            UPDATE announcements SET updated_by = NULL;
+        """)
+    finally:
+        await db.close()
+
+
+def check_reconciliation_cli(env, work, imports, expect_drift):
+    """Use the actual CLI processes so the DB connection cache cannot select another copy."""
+    commands = {
+        "data_all": ("reconcile_legacy", imports["apply"], "service_date"),
+        "data_confirm": ("reconcile_legacy_confirmations", imports["confirmation_apply"], "entry_id"),
+    }
+    for table, field in (("data_split_patient", "afternoon_entry"), ("pressure", "stage2_4_cases"),
+                         ("readmit", "idate_provenance"), ("tb_news", "updated_by")):
+        commands[table] = ("reconcile_legacy_supplements", imports["supplements"][table]["apply"], field)
+    for table, (module, batch, field) in commands.items():
+        cmd = [sys.executable, "-m", "app.cli." + module, "--source", work / (table + ".csv"),
+               "--batch-id", batch["migration_batch_id"]]
+        if table in imports["supplements"]:
+            cmd.extend(["--table", table])
+        if table in {"data_all", "data_confirm", "tb_news"}:
+            cmd.extend(["--account-map", work / "account-map.csv"])
+        proc = subprocess.run(cmd, cwd=BACKEND, env=env, capture_output=True)
+        assert proc.returncode == int(expect_drift), table
+        report = json.loads(proc.stdout)
+        assert not report["personal_data_in_report"]
+        if expect_drift:
+            assert report["match_status"] == "mismatch_or_unresolved", table
+            assert report["mismatch_field_counts"][field] > 0, table
+            if table == "data_all":
+                assert report["mismatch_field_counts"]["updated_by"] == 13
+                assert report["mismatch_field_counts"]["legacy_updated_at"] == 13
+        else:
+            assert report["match_status"] == "match", table
+        if table == "data_confirm" and not expect_drift:
+            changed = work / "changed.csv"
+            changed.write_bytes((work / "data_confirm.csv").read_bytes() + b"\n")
+            cmd[cmd.index("--source") + 1] = changed
+            refused = subprocess.run(cmd, cwd=BACKEND, env=env, capture_output=True)
+            assert refused.returncode == 2 and b"checksum differs" in refused.stderr
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--pg-bin", required=True)
+    parser.add_argument("--pg-client-bin", type=Path, help="Directory with createdb, pg_dump and pg_restore")
+    parser.add_argument("--out", type=Path, help="New private evidence directory outside this repo")
     parser.add_argument("--with-browser", action="store_true")
     parser.add_argument("--ui-base-url", default="http://localhost:3000")
     args = parser.parse_args()
     pg = Path(args.pg_bin).resolve()
-    work = Path(tempfile.mkdtemp(prefix="hospital-rollout-synthetic-"))
+    clients = args.pg_client_bin.resolve() if args.pg_client_bin else pg
+    suffix = ".exe" if os.name == "nt" else ""
+    if args.out:
+        dest = args.out.resolve()
+        if dest.is_relative_to(BACKEND.parent):
+            parser.error("--out must be outside the repository")
+        dest.mkdir(mode=0o700, parents=True, exist_ok=False)
+    else:
+        dest = Path(tempfile.mkdtemp(prefix="synthetic-evidence-"))
+    with tempfile.TemporaryDirectory(prefix="hospital-rollout-synthetic-") as tmp:
+        rehearse(args, pg, clients, suffix, dest, Path(tmp))
+
+
+def rehearse(args, pg, clients, suffix, dest, work):
     password = secrets.token_urlsafe(32)
     pwfile = work / "password"
     pwfile.write_text(password, encoding="utf-8")
@@ -401,7 +525,8 @@ def main():
     url = base_url + "rollout_test"
     credentials = dict(username="rollout_admin", password="A1!" + secrets.token_urlsafe(24))
     reader = dict(username="rollout_reader", password="A1!" + secrets.token_urlsafe(24))
-    env = {**os.environ, "APP_ENV": "test", "DATABASE_URL": url, "DATABASE_SSL_REQUIRED": "false",
+    clean = {k: v for k, v in os.environ.items() if not k.startswith("PG") and k != "DB_SSL_CA_FILE"}
+    env = {**clean, "APP_ENV": "test", "DATABASE_URL": url, "DATABASE_SSL_REQUIRED": "false",
            "PGPASSWORD": password, "PYTHONIOENCODING": "utf-8"}
     os.environ.update({key: env[key] for key in ("APP_ENV", "DATABASE_URL", "DATABASE_SSL_REQUIRED")})
     flags = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
@@ -414,12 +539,12 @@ def main():
                 raise RuntimeError("Local rehearsal command failed; inspect private log, do not publish credentials")
 
         def pgcmd(name, *args):
-            call([pg / (name + ".exe"), "-h", "127.0.0.1", "-p", port, "-U", "rollout_qa", *args])
+            call([clients / (name + suffix), "-h", "127.0.0.1", "-p", port, "-U", "rollout_qa", *args])
 
         def backup(name):
             path = work / (name + ".dump")
             pgcmd("pg_dump", "--format=custom", "--file", path, "rollout_test")
-            call([pg / "pg_restore.exe", "--list", path])
+            call([clients / ("pg_restore" + suffix), "--list", path])
             return path, hashlib.sha256(path.read_bytes()).hexdigest()
 
         def start_api(database_url):
@@ -445,7 +570,7 @@ def main():
             config = work / "browser.json"
             config.write_text(json.dumps(dict(origin=f"http://127.0.0.1:{api_port}", ui=args.ui_base_url,
                                               stage=stage, shift=shifts[1], credentials=dict(admin=credentials, reader=reader))), encoding="utf-8")
-            output = OUT.parent / ("browser-" + stage + ".json")
+            output = dest / ("browser-" + stage + ".json")
             browser_env = {**env, "ROLLOUT_BROWSER_CONFIG": str(config), "ROLLOUT_BROWSER_OUTPUT": str(output)}
             process = subprocess.run(["node", str(BACKEND.parent / "frontend/tests/browser/rollout-import.cjs")],
                                      env=browser_env, cwd=BACKEND, stdout=log, stderr=log, creationflags=flags)
@@ -454,14 +579,18 @@ def main():
             return json.loads(output.read_text(encoding="utf-8"))
 
         try:
-            call([pg / "initdb.exe", "-D", work / "data", "-U", "rollout_qa", "--pwfile", pwfile, "--auth=scram-sha-256", "--encoding=UTF8", "--locale=C"])
-            call([pg / "pg_ctl.exe", "-D", work / "data", "-l", work / "postgres.log", "-o", f"-h 127.0.0.1 -p {port}", "-w", "start"])
+            call([pg / ("initdb" + suffix), "-D", work / "data", "-U", "rollout_qa", "--pwfile", pwfile, "--auth=scram-sha-256", "--encoding=UTF8", "--locale=C"])
+            options = f"-h 127.0.0.1 -p {port}"
+            if os.name != "nt":
+                options += f' -k "{work}"'
+            call([pg / ("pg_ctl" + suffix), "-D", work / "data", "-l", work / "postgres.log", "-o", options, "-w", "start"])
             started = True
             pgcmd("createdb", "rollout_test")
             call([sys.executable, "-m", "alembic", "upgrade", "head"])
             call([sys.executable, "-m", "alembic", "downgrade", "0007_legacy_history_and_issues"])
             call([sys.executable, "-m", "alembic", "upgrade", "head"])
             asyncio.run(shared.seed(url, credentials))
+            baseline = asyncio.run(table_digests(url))
             pre, pre_hash = backup("before-import")
             from app.schemas import COUNTER_FIELDS
             from app.cli.import_legacy_supplements import SPLIT_FIELDS
@@ -498,10 +627,17 @@ def main():
             post, post_hash = backup("after-import")
             original = asyncio.run(snapshot(url))
             recovery_started = time.monotonic()
+            assert hashlib.sha256(post.read_bytes()).hexdigest() == post_hash
             pgcmd("createdb", "rollout_recovery")
             pgcmd("pg_restore", "--exit-on-error", "--no-owner", "--dbname=rollout_recovery", post)
             restored = asyncio.run(snapshot(base_url + "rollout_recovery"))
             assert original == restored, "restored data differs"
+            digests = asyncio.run(table_digests(url))
+            assert digests == asyncio.run(table_digests(base_url + "rollout_recovery"))
+            result["verified_tables"] = sorted(digests)
+            check_reconciliation_cli(dict(env, DATABASE_URL=base_url + "rollout_recovery"), work,
+                                     result["imports"], expect_drift=False)
+            assert digests == asyncio.run(table_digests(base_url + "rollout_recovery"))
             server = start_api(base_url + "rollout_recovery")
             result["restored_http_reports"] = http_report(f"http://127.0.0.1:{api_port}", credentials, reader, False)
             if args.with_browser:
@@ -510,22 +646,28 @@ def main():
             server.wait(timeout=15)
             server = None
             result["recovery"] = dict(passed=True, seconds=round(time.monotonic() - recovery_started, 2), counts=restored[1], backup_sha256=post_hash)
+            assert hashlib.sha256(pre.read_bytes()).hexdigest() == pre_hash
             pgcmd("createdb", "rollout_rollback")
             pgcmd("pg_restore", "--exit-on-error", "--no-owner", "--dbname=rollout_rollback", pre)
             rollback = asyncio.run(snapshot(base_url + "rollout_rollback"))
             assert all(n == 0 for n in rollback[1].values())
+            assert baseline == asyncio.run(table_digests(base_url + "rollout_rollback"))
             result["rollback"] = dict(passed=True, counts=rollback[1], backup_sha256=pre_hash,
                                       scope="restore before-import snapshot to a new database; no post-cutover writes replayed")
+            pgcmd("createdb", "--template=rollout_recovery", "rollout_drift")
+            drift_url = base_url + "rollout_drift"
+            asyncio.run(introduce_drift(drift_url))
+            check_reconciliation_cli(dict(env, DATABASE_URL=drift_url), work, result["imports"], expect_drift=True)
+            result["drift_detected"] = True
             result["passed"] = True
-            OUT.parent.mkdir(parents=True, exist_ok=True)
-            OUT.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
-            print("PASS synthetic import/repeat/group totals across all 6 tables, HTTP reports/news, backup/restore/rollback. Evidence: docs/rollout/rehearsal-result.json", flush=True)
+            (dest / "rehearsal-result.json").write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
+            print("PASS synthetic import/repeat/group totals across all 6 tables, HTTP reports/news, backup/restore/rollback. Evidence:", dest, flush=True)
         finally:
             if server:
                 server.terminate()
                 server.wait(timeout=15)
             if started:
-                call([pg / "pg_ctl.exe", "-D", work / "data", "-m", "fast", "-w", "stop"])
+                call([pg / ("pg_ctl" + suffix), "-D", work / "data", "-m", "fast", "-w", "stop"])
 
 
 if __name__ == "__main__":
