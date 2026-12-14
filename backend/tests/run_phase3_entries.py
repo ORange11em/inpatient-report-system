@@ -58,7 +58,11 @@ def sandbox(bin_dir):
                     [sys.executable, "-m", "uvicorn", "app.main:app", "--host", "127.0.0.1", "--port", str(api_port)],
                     cwd=BACKEND, env=env, stdout=out, stderr=out)
                 try:
-                    for _ in range(120):
+                    # A cold FastAPI import can take longer than 12 seconds on a busy CI host.
+                    deadline = time.monotonic() + 60
+                    while time.monotonic() < deadline:
+                        if server.poll() is not None:
+                            raise RuntimeError(f"Local test server exited with code {server.returncode}")
                         try:
                             with urlopen(origin + "/healthz", timeout=1):
                                 break

@@ -119,6 +119,16 @@ async function printMetrics(page) {
         await level(page,n);await page.evaluate(()=>scrollTo(0,0));
         const m=await measure(page);assert.equal(m.scroll,m.client,JSON.stringify({route,n,...m}));pair[n]=m;
         assert.ok(m.control.x>=0&&m.control.right<=width+1);
+        if (route === entryUrl) {
+          await page.evaluate(() => scrollTo(0, 960));
+          await page.waitForFunction(() => {
+            const header = document.querySelector('.shell-header').getBoundingClientRect();
+            const card = document.querySelector(innerWidth < 768 ? '.entry-context-bar' : '.entry-context-collapsed.is-visible');
+            const rect = card?.getBoundingClientRect();
+            return scrollY > 0 && rect?.height > 0 && rect.top >= header.bottom && rect.bottom <= innerHeight;
+          }, null, { timeout: 5000 });
+          await page.evaluate(() => scrollTo(0, 0));
+        }
         if (process.env.QA_SCREENSHOTS) await page.screenshot({path:path.join(out,`${route==='/'?'home':route.split('?')[0].slice(1)}-${width}-${n}.png`)});
       }
       for(const field of ['input','entryInput','table','heading','label','button','menu']) if(pair[100][field]&&pair[125][field]) assert.ok(Math.abs(pair[125][field]/pair[100][field]-1.25)<.01,JSON.stringify({route,width,field,before:pair[100][field],after:pair[125][field]}));
