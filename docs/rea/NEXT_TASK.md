@@ -1,3 +1,15 @@
+# Phase 11 · ข้อมูลย้อนหลัง รอคำสั่ง
+
+Phase 10 เสร็จตามชุดตรวจ PDF และ Excel XML R01–R15 คอมมิตโค้ด `ea063177d7e007092606d30aff9a2fbdd1eda03c` ตรงกับ GitHub หลัง push ก่อนเริ่มงานครั้งต่อไปให้ fetch และเทียบ SHA ล่าสุดของ `feature/rea-inpatient-migration` อ่าน AGENTS.md, codex/rea/README.md, [Master Prompt ข้อ 19](../../codex/rea/MASTER_PROMPT.md), [ความคืบหน้า](PROGRESS.md) และ [รายการตรวจ](MASTER_CHECKLIST.md) [ผลและ Regression Phase 10](phases/PHASE-10-DOCUMENTS.md)
+
+1. เมื่อได้รับคำสั่งให้เริ่ม ให้ตรวจงานค้างและ inventory ใน `backend/app/cli/` สำหรับ `data_all`, `data_confirm`, `data_split_patient`, `pressure`, `readmit` และ `tb_news` เทียบ [การแมปฐานข้อมูล](DATABASE_MAPPING.md) และ [ข้อจำกัดจาก Phase 2](database/DATABASE_TEST_RESULTS.md)
+2. ตรวจ CSV, encoding, legacy ID, mapping หอ เวร และบัญชี วันที่และเขตเวลา ค่า NULL เทียบศูนย์ การจัดการข้อมูลซ้ำและความสัมพันธ์ อ้างอิง provenance ของวันที่และ occurrence ของประวัติจาก Phase 2
+3. ใช้ข้อมูลสมมติบนฐานทดสอบแยก ทำ dry run → นำเข้า → กระทบยอดจำนวนและค่าตามชนิดข้อมูล → นำเข้าซ้ำ → สำรองและกู้คืน ตรวจข้อมูลและสิทธิ์หลัง restore บันทึกสิ่งที่ยืนยันได้กับข้อจำกัดจากการไม่มีไฟล์จริง
+4. คง Regression ล่าสุด backend 66, frontend 76, ชุดรายงาน 278 HTTP และ 96 ค่า และเอกสาร 22 กรณี ตรวจเพิ่มเติมตาม Phase 11 เฉพาะเมื่อได้รับคำสั่ง
+
+<details>
+<summary>ประวัติการส่งต่อก่อนเริ่ม Phase 10</summary>
+
 # Phase 10 · ตรวจ PDF และ Excel R01–R15 รอคำสั่ง
 
 Phase 9 เสร็จตามขอบเขตทดสอบ ตรวจ remote ของโค้ดที่ `cedc500` แล้ว ให้ fetch และเทียบ SHA ของ `feature/rea-inpatient-migration` กับ GitHub ก่อนเริ่ม อ่าน AGENTS.md, codex/rea/README.md, MASTER_PROMPT.md ข้อ 18, PROGRESS.md, MASTER_CHECKLIST.md และเอกสารรายงานเดิม [ผล Phase 9](phases/PHASE-09-INDICATORS.md)
@@ -101,6 +113,8 @@ Phase 7 เสร็จตาม [ผลตรวจ R09](phases/PHASE-07-PRODUC
 4. รัน backend unittest และ frontend unit ตาม baseline คาด 38 และ 50 ผ่านบน revision เดิม รัน `../.inpatient-rea/venv/bin/python codex/rea/check_productivity.py` คาด exit 1 และ R09 ต่าง 4/12 เพราะสูตรยังไม่อยู่ในขอบเขต Phase 2
 
 ผลและวิธีทำซ้ำของ Phase 1 อยู่ใน [TEST_RESULTS](TEST_RESULTS.md) และ [Known issues](KNOWN_ISSUES.md)
+
+</details>
 
 </details>
 

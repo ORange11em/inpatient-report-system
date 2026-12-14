@@ -89,3 +89,7 @@ Phase 8 HTTP 62/62, ค่า PHP R11/R12 ตรง 1,404/1,404, เบราว
 ## Phase 9 · ตัวชี้วัด
 
 PHP ตรง 467/471 ช่องและต่างโดยตั้งใจ 4 ช่อง Phase 9 HTTP 83/83 และชุดรายงานเดิม 278 HTTP กับ 96/96 ค่า ผ่านลิงก์ R13 → R14 และไฟล์ Excel R15 ที่ดาวน์โหลดจริง [ผลและคำสั่ง](phases/PHASE-09-INDICATORS.md)
+
+## Phase 10 · PDF และ Excel XML
+
+R01–R15 และ 7 กรณีเสริมผ่าน Chromium และตัวอ่านไฟล์จริง PDF 22 ไฟล์ 64 หน้า A4 แนวนอน เทียบ 4,047/4,047 ช่อง Excel XML 22 ไฟล์เทียบ 3,393/3,393 ช่อง รวม Number 2,527 ช่อง ตรวจสิทธิ์เพิ่ม 2 ขอบเขตและเปิด XML ตัวอย่าง 7 ไฟล์ด้วย LibreOffice Calc Regression backend 66, UI 76, R09 12/12, P1 278 HTTP/96 ค่า, workflow 683 และ Phase 2–9 ผ่าน Webpack 12 routes ผ่านด้วย Sarabun ในเครื่อง [ผลรายงานและคำสั่ง](phases/PHASE-10-DOCUMENTS.md)

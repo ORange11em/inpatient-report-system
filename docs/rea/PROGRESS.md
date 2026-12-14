@@ -1,5 +1,13 @@
 # ความคืบหน้า
 
+## Phase 10 · PDF และ Excel R01–R15 เสร็จตามขอบเขตทดสอบ
+
+- Branch `feature/rea-inpatient-migration` · ฐานก่อนเริ่ม `4406da7b8e5b239c00a3b37136f408806b818c6a` · คอมมิตโค้ดที่ยืนยันกับ GitHub `ea063177d7e007092606d30aff9a2fbdd1eda03c`
+- เพิ่มข้อมูลหัว Excel XML และรูปแบบทศนิยม ทวนหอและเวรทุกส่วนของ R02 และใช้พื้นหลังขาวเฉพาะโหมดพิมพ์ เทียบสูตรและข้อแตกต่าง PHP จากหลักฐาน Phase 0–9
+- ตรวจไฟล์จริง 22 กรณี ครบ R01–R15 และกรณีเสริม PDF 64 หน้า 4,047 ช่อง Excel XML 3,393 ช่องและขอบเขตสิทธิ์อีก 2 กรณี Backend 66, UI 76, P1 278 HTTP/96 ค่า, workflow 683 และ Phase 2–9 ผ่าน
+- Build Webpack ผ่าน 12 routes ด้วย Sarabun ในเครื่อง Build ปกติยังติดโหลด Sarabun ผลเทียบช่องทางเดิมของ R09, R10, R14 และ R15 มีข้อจำกัดที่บันทึกไว้
+- [หลักฐานและคำสั่งรันซ้ำ](phases/PHASE-10-DOCUMENTS.md) · [Phase 11 รอคำสั่ง](NEXT_TASK.md)
+
 ## Phase 9 · R13–R15 เสร็จตามขอบเขตทดสอบ
 
 - Current Phase 9 · Current Reports R13, R14, R15 · Branch `feature/rea-inpatient-migration`
