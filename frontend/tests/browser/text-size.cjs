@@ -109,13 +109,35 @@ async function printMetrics(page) {
     fs.writeFileSync(path.join(out,'zoom-result.json'),JSON.stringify({before,after,checks:['native browser zoom 200% with text level 125%, no page overflow, save succeeded'],errors,unexpected},null,2));
     console.log('PASS zoom',after);await page.waitForTimeout(15000);return;
   }
+  const googleFontReqs = [];
+  page.on('request', req => { if (/fonts\.google(apis|static)\.com/i.test(req.url())) googleFontReqs.push(req.url()); });
+  let stickyChecks = 0, stickyNewsChecks = 0;
   for(const route of routes) {
     await page.setViewportSize({width:1440,height:1000});
     await load(page,route);
+    if (route === '/login') {
+      const fontInfo = await page.evaluate(async () => {
+        await document.fonts.ready;
+        const weights = ['400', '500', '600', '700'];
+        const loaded = [];
+        for (const w of weights) {
+          const thai = await document.fonts.load(`${w} 16px Sarabun`, 'ผู้ป่วยน้ำเกลือ');
+          const latin = await document.fonts.load(`${w} 16px Sarabun`, 'Inpatient 0123456789');
+          loaded.push({ w, thai: thai.some(f => f.status === 'loaded'), latin: latin.some(f => f.status === 'loaded') });
+        }
+        return { family: getComputedStyle(document.body).fontFamily, loaded, errors: [...document.fonts].filter(f => f.status === 'error').length };
+      });
+      assert.ok(/Sarabun/i.test(fontInfo.family), 'Body font must include Sarabun');
+      assert.equal(fontInfo.errors, 0, 'No font loading errors');
+      assert.ok(fontInfo.loaded.every(r => r.thai && r.latin), 'All Sarabun 400-700 Thai/Latin weights must load');
+      assert.deepEqual(googleFontReqs, [], 'Must not request Google Fonts at runtime');
+      checks.push('Sarabun 400/500/600/700 Thai+Latin loaded locally with 0 font errors and 0 Google Fonts requests');
+    }
     for(const width of widths) {
       await page.setViewportSize({width,height:1000});
       const pair={route,width};
-      for(const n of [100,125]) {
+      const routeLevels = (route === entryUrl || (route === '/' && width >= 1280)) ? [100, 112.5, 125] : [100, 125];
+      for(const n of routeLevels) {
         await level(page,n);await page.evaluate(()=>scrollTo(0,0));
         const m=await measure(page);assert.equal(m.scroll,m.client,JSON.stringify({route,n,...m}));pair[n]=m;
         assert.ok(m.control.x>=0&&m.control.right<=width+1);
@@ -125,8 +147,19 @@ async function printMetrics(page) {
             const header = document.querySelector('.shell-header').getBoundingClientRect();
             const card = document.querySelector(innerWidth < 768 ? '.entry-context-bar' : '.entry-context-collapsed.is-visible');
             const rect = card?.getBoundingClientRect();
-            return scrollY > 0 && rect?.height > 0 && rect.top >= header.bottom && rect.bottom <= innerHeight;
+            return scrollY > 0 && rect?.height > 0 && rect.top >= header.bottom - 0.5 && rect.bottom <= innerHeight;
           }, null, { timeout: 5000 });
+          stickyChecks++;
+          await page.evaluate(() => scrollTo(0, 0));
+        }
+        if (route === '/' && width >= 1280) {
+          await page.evaluate(() => scrollTo(0, 500));
+          await page.waitForFunction(() => {
+            const header = document.querySelector('.shell-header').getBoundingClientRect();
+            const news = document.querySelector('.home-announcements-column')?.getBoundingClientRect();
+            return news && news.top >= header.bottom - 0.5;
+          }, null, { timeout: 5000 });
+          stickyNewsChecks++;
           await page.evaluate(() => scrollTo(0, 0));
         }
         if (process.env.QA_SCREENSHOTS) await page.screenshot({path:path.join(out,`${route==='/'?'home':route.split('?')[0].slice(1)}-${width}-${n}.png`)});
@@ -135,8 +168,10 @@ async function printMetrics(page) {
       sizes.push(pair);
     }
   }
+  assert.equal(stickyChecks, 21, 'Must verify all 7 widths x 3 levels for entry sticky header');
+  assert.equal(stickyNewsChecks, 9, 'Must verify 3 desktop widths x 3 levels for sticky news');
   fs.writeFileSync(path.join(out,'measurements.json'),JSON.stringify(sizes,null,2));
-  checks.push('7 routes × 7 widths × 2 levels: no page overflow, measured fonts grow 25%');
+  checks.push('7 routes × 7 widths responsive (including 21/21 entry sticky header and 9/9 sticky news cases): no page overflow, measured fonts grow 25%');
   await load(page,'/login');await level(page,100);
   assert.equal(await page.getByRole('button',{name:'ลดขนาดตัวอักษร',exact:true}).isDisabled(),true);
   const increase=page.getByRole('button',{name:'เพิ่มขนาดตัวอักษร',exact:true});await page.getByRole('button',{name:'ขนาดปกติ',exact:true}).focus();await page.keyboard.press('Tab');assert.ok(await increase.evaluate(e=>e===document.activeElement));await page.keyboard.press('Enter');
@@ -155,12 +190,27 @@ async function printMetrics(page) {
   checks.push('keyboard Enter/Space, focus outline, min/max disabled, live level, reset, navigation/reload and invalid storage');
   console.log('Responsive matrix and preference checks passed');
   await load(page,'/login');const alertFonts=[];
-  for(const target of [100,125]) {
+  for(const target of [100,112.5,125]) {
     await level(page,target);await page.locator('[autocomplete=username]').fill('synthetic-only');await page.locator('[autocomplete=current-password]').fill('synthetic-only');
     await page.getByRole('button',{name:'เข้าสู่ระบบ',exact:true}).click();await page.locator('.login-panel [role=alert]').waitFor();
-    alertFonts.push(await page.locator('.login-panel [role=alert]').evaluate(e=>Number.parseFloat(getComputedStyle(e).fontSize)));
+    const alertInfo = await page.evaluate(() => {
+      const panel = document.querySelector('.login-panel');
+      const alertEl = panel.querySelector('[role=alert]');
+      const submitBtn = panel.querySelector('button[type=submit]');
+      const pr = panel.getBoundingClientRect(), ar = alertEl.getBoundingClientRect(), br = submitBtn.getBoundingClientRect();
+      return {
+        fontSize: Number.parseFloat(getComputedStyle(alertEl).fontSize),
+        overflow: alertEl.scrollWidth > alertEl.clientWidth + 1,
+        insidePanel: ar.left >= pr.left - 1 && ar.right <= pr.right + 1,
+        aboveSubmit: ar.bottom <= br.top + 0.5,
+      };
+    });
+    assert.equal(alertInfo.overflow, false, 'Login alert must not overflow at ' + target);
+    assert.equal(alertInfo.insidePanel, true, 'Login alert must stay inside panel at ' + target);
+    assert.equal(alertInfo.aboveSubmit, true, 'Login alert must not overlap submit button at ' + target);
+    alertFonts.push(alertInfo.fontSize);
   }
-  assert.deepEqual(alertFonts,[16,20]);checks.push('login alert text grows 16→20px with fictitious rejected credentials');
+  assert.deepEqual(alertFonts,[16,18,20]);checks.push('login alert text grows 16→18→20px across all 3 levels without clipping or overlap');
   await page.setViewportSize({width:360,height:1000});
   for(const n of [100,125]) {
     await load(page,entryUrl);await level(page,n);await page.locator('.entry-actions').scrollIntoViewIfNeeded();

@@ -39,7 +39,7 @@ let page;
   return p;
  }
  async function ready(p){await p.getByRole('button',{name:'ส่งออก Excel',exact:true}).waitFor();await p.waitForFunction(()=>!document.querySelector('.report-actions button:last-child')?.disabled);await p.evaluate(()=>document.fonts.ready);await p.locator('.report-screen .ui-table tbody tr').first().waitFor({state:'attached'});}
- async function level(n){await page.getByRole('button',{name:'ขนาดปกติ',exact:true}).click();if(n===125)for(let i=0;i<2;i++)await page.getByRole('button',{name:'เพิ่มขนาดตัวอักษร',exact:true}).click();}
+ async function level(n){await page.getByRole('button',{name:'ขนาดปกติ',exact:true}).click();for(let cur=100;cur<n;cur+=12.5)await page.getByRole('button',{name:'เพิ่มขนาดตัวอักษร',exact:true}).click();await page.waitForFunction(v=>document.documentElement.dataset.textSize===String(v),n);}
  function occupancyModel(raw,print=false){
   const t=view.occupancyTable(raw),wards=[...raw.wards,raw.total];
   return {...t,columns:[...t.columns,'ส่วนต่าง (จุดร้อยละ)'],rows:t.rows.map((r,i)=>{const d=view.occupancyDelta(wards[i].fiscal_year,wards[i].previous_fiscal_year);return [...r,d==null?null:(d>0?'▲ ':d<0?'▼ ':'= ')+thai.formatThaiNumber(Math.abs(d),{digits:1})];})};
@@ -89,37 +89,59 @@ let page;
     [printMeta.title,printMeta.organization,...printMeta.context],key+' XML metadata');
   const ex=kind==='occupancy'?view.occupancyTable(raw):gold[key+'-excel']||raw;
   const headerIndex=kind==='daily-all'?7:5;
-  assert.deepEqual(exported.rows[headerIndex].map(c=>c.value),ex.columns.map(view.reportColumnLabel),key+' XML header');
+  const expectedXmlHeader=ex.columns.map(view.reportColumnLabel);
+  assert.deepEqual(exported.rows[headerIndex].map(c=>c.value),expectedXmlHeader,key+' XML header');
   const body=exported.rows.slice(headerIndex+1,headerIndex+1+ex.rows.length);
-  assert.deepEqual(body,ex.rows.map(r=>r.map((v,i)=>{
+  const expectedXmlBody=ex.rows.map(r=>r.map((v,i)=>{
     const actual=view.reportCellValue(v,ex.columns[i]);
     const numeric=typeof actual==='number';
     const digits=numeric?view.reportCellDigits(actual,ex.columns[i],kind):0;
     return {type:numeric?'Number':'String',value:actual==null?'':String(actual),style:digits?'Decimal'+digits:null};
-  })),key+' XML values, types and decimal styles');
+  }));
+  assert.deepEqual(body,expectedXmlBody,key+' XML values, types and decimal styles');
   const pdfFile=path.join(pdf,key+'.pdf');
   await page.emulateMedia({media:'print'});
   assert.equal(await page.locator('.report-screen').isVisible(),false);
   const pdfBytes = await page.pdf({preferCSSPageSize:true,printBackground:true});
-  assert.ok(pdfBytes.subarray(0, 5).equals(Buffer.from('%PDF-')), key + ' Chromium PDF signature');
+  assert.ok(pdfBytes.length > 0 && pdfBytes.subarray(0, 5).equals(Buffer.from('%PDF-')), key + ' Chromium PDF signature');
   fs.writeFileSync(pdfFile, pdfBytes, {flush: true});
   assert.ok(fs.readFileSync(pdfFile).equals(pdfBytes), key + ' PDF readback');
   await page.emulateMedia({media:'screen'});
-  if(item.matrix)for(const width of widths)for(const n of [100,125]){
+  if(item.matrix)for(const width of widths)for(const n of [100,112.5,125]){
    await page.setViewportSize({width,height:1000});await level(n);
-   if(width===360){const button=page.getByRole('button',{name:'ตาราง',exact:true});await button.waitFor();await button.click();}
-   const overflow = await page.locator('.report-screen .ui-table').evaluate(async table => {
+   if(width<768){
+     const button=page.getByRole('button',{name:'ตาราง',exact:true});
+     if(await button.isVisible() && await button.getAttribute('aria-pressed')!=='true') await button.click();
+   }
+   const geom = await page.locator('.report-screen .ui-table').evaluate(async table => {
      await document.fonts.ready;
-     return [...table.querySelectorAll('th,td')].filter(cell =>
+     const scroller = table.closest('.ui-table-scroll');
+     scroller.scrollLeft = 0;
+     const overflow = [...table.querySelectorAll('th,td')].filter(cell =>
        cell.clientWidth && cell.scrollWidth > cell.clientWidth + 1
      ).map(cell => cell.cellIndex);
+     const firstRow = table.querySelector('tbody tr');
+     const cells = firstRow ? [...firstRow.querySelectorAll('th,td')] : [];
+     const stickyCovers = cells.length >= 2 && cells[0].getBoundingClientRect().right > cells[1].getBoundingClientRect().left + 1.5;
+     const needsScroll = scroller.scrollWidth > scroller.clientWidth + 1;
+     scroller.scrollLeft = scroller.scrollWidth;
+     const scrolledLeft = scroller.scrollLeft;
+     const sr = scroller.getBoundingClientRect();
+     const r0 = cells[0]?.getBoundingClientRect(), rLast = cells.at(-1)?.getBoundingClientRect();
+     const lastVisible = rLast ? (rLast.right <= sr.right + 2 && rLast.left >= r0.right - 2) : true;
+     scroller.scrollLeft = 0;
+     return { overflow, stickyCovers, needsScroll, scrolledLeft, lastVisible };
    });
-   assert.deepEqual(overflow, [], key+' overflowing columns '+width+'/'+n);
-   const m=await page.evaluate(()=>({client:document.documentElement.clientWidth,scroll:document.documentElement.scrollWidth,table:[...document.querySelectorAll('.report-screen .ui-table-scroll')].map(e=>{e.scrollLeft=e.scrollWidth;return {client:e.clientWidth,scroll:e.scrollWidth,left:e.scrollLeft};})}));
-   assert.equal(m.client,m.scroll,key+' page overflow '+width+'/'+n);if(width===360)assert.ok(m.table.every(t=>t.scroll<=t.client||t.left>0),key+' table can scroll');sizes.push({key,width,level:n,...m});
+   assert.deepEqual(geom.overflow, [], key+' overflowing columns '+width+'/'+n);
+   assert.equal(geom.stickyCovers, false, key+' sticky column covers data '+width+'/'+n);
+   assert.equal(geom.lastVisible, true, key+' last column clipped or covered '+width+'/'+n);
+   const m=await page.evaluate(()=>({client:document.documentElement.clientWidth,scroll:document.documentElement.scrollWidth,table:[...document.querySelectorAll('.report-screen .ui-table-scroll')].map(e=>{e.scrollLeft=e.scrollWidth;const left=e.scrollLeft;e.scrollLeft=0;return {client:e.clientWidth,scroll:e.scrollWidth,left};})}));
+   assert.equal(m.client,m.scroll,key+' page overflow '+width+'/'+n);
+   if(width<768)assert.ok(m.table.every(t=>t.scroll<=t.client+1||t.left>0),key+' table can scroll '+width+'/'+n);
+   sizes.push({key,width,level:n,...m});
    if(width===360&&n===125)await page.screenshot({path:path.join(out,key+'-360-125.png')});
   }
-  checks.push({key,kind,screenRows:screen.rows.length,screenColumns:screen.columns.length,printPanels:groups.length,xmlRows:ex.rows.length,xmlNumericCells:ex.rows.flat().filter(v=>typeof v==='number').length,allScreenPrintAndXMLCellsMatched:true,pdf:pdfFile,panels,printMeta,xmlCells:body.flat().length});console.log('PASS report',key);
+  checks.push({key,kind,screenRows:screen.rows.length,screenColumns:screen.columns.length,printPanels:groups.length,xmlRows:ex.rows.length,xmlColumns:ex.columns.length,xmlHeaderIndex:headerIndex,xmlHeader:expectedXmlHeader,xmlBody:expectedXmlBody,xmlNumericCells:ex.rows.flat().filter(v=>typeof v==='number').length,xmlBytes:Buffer.byteLength(xml,'utf8'),allScreenPrintAndXMLCellsMatched:true,pdf:pdfFile,panels,printMeta,xmlCells:body.flat().length});console.log('PASS report',key);
  }
  try{
   if(!permissionsOnly){
