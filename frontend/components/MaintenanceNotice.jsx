@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import { TextSizeControl } from "@/components/TextSizeControl";
 import { Button, Card, Icon, InfoCallout, StatusBadge } from "@/components/ui";
 import { getMaintenanceContent } from "@/lib/maintenance.mjs";
 
@@ -16,7 +17,9 @@ export function MaintenanceNotice({ note, onRetry }) {
     }
   }
   return (
-    <main id="main-content" className="login-page maintenance-page" tabIndex={-1}>
+    <>
+      <TextSizeControl />
+      <main id="main-content" className="login-page maintenance-page" tabIndex={-1}>
       <Card as="section" className="login-panel maintenance-panel" aria-labelledby="maintenance-title">
         <header className="login-heading maintenance-heading">
           <Image
@@ -52,6 +55,7 @@ export function MaintenanceNotice({ note, onRetry }) {
           <Icon name="clock" /> {content.contactLabel}
         </p>
       </Card>
-    </main>
+      </main>
+    </>
   );
 }

@@ -7,18 +7,38 @@ const levels = [100, 112.5, 125];
 const storageKey = "inpatient-text-size";
 const validLevel = value => levels.includes(Number(value)) ? Number(value) : 100;
 
-export function TextSizeControl() {
+function applyTextSize(value) {
+  const next = validLevel(value);
+  document.documentElement.dataset.textSize = String(next);
+  return next;
+}
+
+function readStoredTextSize() {
+  try { return validLevel(localStorage.getItem(storageKey)); }
+  catch { return 100; }
+}
+
+export function TextSizeSync() {
+  useEffect(() => {
+    applyTextSize(readStoredTextSize());
+    const sync = event => {
+      if (event.key === storageKey || event.key === null) applyTextSize(event.newValue);
+    };
+    window.addEventListener("storage", sync);
+    return () => window.removeEventListener("storage", sync);
+  }, []);
+  return null;
+}
+
+export function TextSizeControl({ variant = "bar" } = {}) {
   const [level, setLevel] = useState(100);
 
   function apply(value) {
-    const next = validLevel(value);
-    document.documentElement.dataset.textSize = String(next);
-    setLevel(next);
+    setLevel(applyTextSize(value));
   }
 
   useEffect(() => {
-    try { apply(localStorage.getItem(storageKey)); }
-    catch { apply(100); }
+    apply(readStoredTextSize());
     const sync = event => {
       if (event.key === storageKey || event.key === null) apply(event.newValue);
     };
@@ -33,7 +53,8 @@ export function TextSizeControl() {
   }
 
   const index = levels.indexOf(level);
-  return <section className="text-size-control" aria-label="ปรับขนาดตัวอักษร">
+  const className = variant === "header" ? "text-size-control text-size-control--header" : "text-size-control";
+  return <section className={className} aria-label="ปรับขนาดตัวอักษร">
     <span className="text-size-caption">ตัวอักษร <span role="status" aria-live="polite" aria-atomic="true"><span className="ui-sr-only">ขนาดปัจจุบัน </span><strong>{level}%</strong></span></span>
     <div className="text-size-buttons" role="group" aria-label="เลือกระดับขนาดตัวอักษร">
       <Button variant="secondary" aria-label="ลดขนาดตัวอักษร" title="ลดขนาดตัวอักษร" disabled={index === 0} onClick={() => change(levels[index - 1])}>ก−</Button>
