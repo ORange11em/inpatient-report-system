@@ -48,3 +48,6 @@
   .history-detail-grid { grid-template-columns: minmax(0, 1fr); }
   .history-toast { bottom: calc(var(--mobile-nav-height) + var(--space-4) + env(safe-area-inset-bottom, 0px)); }
 }
+
+.history-periods { margin-bottom: var(--space-4); flex-wrap: wrap; }
+.history-backlog { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; }

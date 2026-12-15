@@ -1,3 +1,5 @@
+import { dateRangePreset, todayISO } from "./thai-date.mjs";
+
 export function entryFormHref(row) {
   return "/entries?" + new URLSearchParams({ ward: row.ward_id, date: row.service_date, shift: row.shift_type_id });
 }
@@ -26,4 +28,22 @@ export function groupEntriesByDate(rows) {
     groups.get(row.service_date).push(row);
   }
   return [...groups].map(([date, entries]) => ({ date, entries }));
+}
+
+export function historyRange(key, today = todayISO()) {
+  if (key === "all") return { date_from: "", date_to: "" };
+  if (key === "today") return { date_from: today, date_to: today };
+  const { from, to } = dateRangePreset(key, today);
+  return { date_from: from, date_to: to };
+}
+
+export function historyStatus(filters, status, today = todayISO()) {
+  if (filters.customDates) return { ...filters, status };
+  const range = historyRange(status === "unconfirmed" ? "all" : "month", today);
+  return { ...filters, ...range, status };
+}
+
+export function olderPending(filters, today = todayISO()) {
+  return { ...filters, status: "unconfirmed", customDates: true,
+    date_from: "", date_to: dateRangePreset("previousMonth", today).to };
 }

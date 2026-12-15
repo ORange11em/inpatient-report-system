@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { entryFormHref, entryAccess, historyConfirmAllPath, historyStatusCountsPath, groupEntriesByDate } from "../lib/history-view.mjs";
+import { historyRange, historyStatus, olderPending, entryFormHref, entryAccess, historyConfirmAllPath, historyStatusCountsPath, groupEntriesByDate } from "../lib/history-view.mjs";
 test("แก้ไขใช้หอ วัน ISO และ primary key เวรของรายการ ไม่ใช้ค่าปัจจุบัน", () => {
   const url = new URL(entryFormHref({ ward_id: "example-b", service_date: "2026-10-31", shift_type_id: 73 }), "http://localhost");
   assert.equal(url.pathname, "/entries");
@@ -37,4 +37,23 @@ test("ยืนยันทั้งหมดส่งเฉพาะตัว�
     status: "unconfirmed", offset: 50, limit: 50,
   });
   assert.equal(path, "/entries/confirm-all?ward_id=a&date_from=2026-01-01&date_to=2026-01-31&shift_type_id=2");
+});
+
+test("ค่าเริ่มต้นแสดงทั้งเดือน ส่วนรอยืนยันไม่จำกัดวัน", () => {
+  const day = "2024-02-07";
+  const initial = historyStatus({ ward_id: "a" }, "", day);
+  assert.equal(initial.date_from, "2024-02-01");
+  assert.equal(initial.date_to, "2024-02-29");
+  const pending = historyStatus(initial, "unconfirmed", day);
+  assert.equal(pending.date_from, "");
+  assert.equal(pending.date_to, "");
+  assert.deepEqual(historyStatus(pending, "confirmed", day), { ...initial, status: "confirmed" });
+});
+
+test("รายการค้างข้ามปีคงหอและเวร และการสลับสถานะคงช่วงที่เลือกเอง", () => {
+  const scope = { ward_id: "a", shift_type_id: "2", ...historyRange("last7", "2026-01-02"), customDates: true };
+  assert.equal(scope.date_from, "2025-12-27");
+  assert.deepEqual(historyStatus(scope, "unconfirmed"), { ...scope, status: "unconfirmed" });
+  const older = olderPending(scope, "2026-01-02");
+  assert.equal(historyConfirmAllPath(older), "/entries/confirm-all?ward_id=a&date_to=2025-12-31&shift_type_id=2");
 });
