@@ -50,6 +50,7 @@ const reads=[],writes=[],errors=[],checks=[],sizes=[];
  await load('/history');await ready();assert.match(await page.getByRole('button',{name:/^เลือกช่วงวันที่:/}).innerText(),/1 พ.ย. 2569/);
  let query=new URLSearchParams(reads.filter(r=>r.startsWith('/entries?')).at(-1).split('?')[1]);assert.equal(query.get('date_from'),'2026-11-01');assert.equal(query.get('limit'),'51');assert.equal(query.get('date_to'),'2026-11-30');checks.push('automatic calendar month');
  for(const width of [360,768,1024,1280,1440]){await page.setViewportSize({width,height:1000});await page.evaluate(()=>scrollTo(0,0));await page.waitForTimeout(100);const m=await page.evaluate(()=>({page:'history',width:innerWidth,client:document.documentElement.clientWidth,scroll:document.documentElement.scrollWidth}));assert.equal(m.client,m.scroll);sizes.push(m);
+ assert.equal(await page.locator('.history-filters .ui-chips').isVisible(), width < 768, 'show applied filters only when fields are collapsed');
  if(width >= 1280){
   const fields = await page.locator('.history-filters .ui-filter-fields > .ui-field').evaluateAll(nodes =>
    nodes.map(node => node.getBoundingClientRect().top));

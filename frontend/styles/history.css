@@ -7,16 +7,7 @@
 .history-filters .ui-filter-fields > * { min-width: 0; }
 .history-filters .ui-filter-form > .ui-actions { justify-content: flex-end; }
 
-@container history-filters (min-width: 35rem) {
-  .history-filters .ui-filter-bar:has(> .ui-filter-form) {
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: center;
-  }
-  .history-filters .ui-filter-form { display: contents; }
-  .history-filters .ui-filter-fields { grid-column: 1 / -1; }
-  .history-filters .ui-filter-form > .ui-actions { grid-area: 2 / 2; }
-  .history-filters .ui-chips { grid-area: 2 / 1; }
-}
+.history-filters .ui-filter-form ~ .ui-chips { display: none; }
 
 @container history-filters (min-width: 52rem) {
   .history-filters .ui-filter-fields {
