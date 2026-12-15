@@ -1,10 +1,11 @@
+from hashlib import sha256
 from datetime import date, datetime, timedelta, timezone
 from contextlib import asynccontextmanager
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, FastAPI, Header, HTTPException, Query, Request, Response, status
-from sqlalchemy import delete, func, select, update
+from fastapi import APIRouter, Body, Depends, FastAPI, Header, HTTPException, Query, Request, Response, status
+from sqlalchemy import delete, func, insert, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -891,6 +892,62 @@ async def patch_entry(
     await db.commit()
     await db.refresh(item)
     return await serialize_entry(db, item)
+
+
+@router.post("/entries/confirm-all", dependencies=[Depends(require_csrf)])
+async def confirm_all_entries(
+    db: Annotated[AsyncSession, Depends(get_db_session)],
+    current: Annotated[tuple[User, AuthSession], Depends(get_current)],
+    snapshot: Annotated[str | None, Body(embed=True, pattern="^[a-f0-9]{64}$")] = None,
+    ward_id: UUID | None = None,
+    date_from: date | None = None,
+    date_to: date | None = None,
+    shift_type_id: int | None = Query(default=None, gt=0, le=2147483647),
+):
+    """Preview eligible rows, then confirm only the reviewed IDs and versions."""
+    user = current[0]
+    query = await scope_entry_history(
+        select(DailyEntry.id, DailyEntry.version, DailyEntry.ward_id)
+        .join(Ward, DailyEntry.ward_id == Ward.id)
+        .where(Ward.is_active, DailyEntry.status == "unconfirmed")
+        .order_by(DailyEntry.id),
+        db, user, ward_id, date_from, date_to, shift_type_id,
+    )
+    if not await is_system_admin(db, user.id):
+        writable = select(UserWardRole.ward_id).where(
+            UserWardRole.user_id == user.id, UserWardRole.role_code == "ward_recorder"
+        )
+        query = query.where(DailyEntry.ward_id.in_(writable))
+
+    if snapshot is not None:
+        # Match the ward-before-entry lock order used by single-entry edits.
+        ward_ids = (await db.scalars(query.with_only_columns(DailyEntry.ward_id)
+                                     .order_by(None).distinct().order_by(DailyEntry.ward_id))).all()
+        for target in ward_ids:
+            await lock_active_ward_for_write(db, user.id, target)
+        query = query.where(DailyEntry.ward_id.in_(ward_ids)).with_for_update(of=DailyEntry)
+
+    rows = (await db.execute(query)).all()
+    digest = sha256(user.id.bytes)
+    for row in rows:
+        digest.update(f"{row.id}:{row.version}:{row.ward_id};".encode())
+    if snapshot is None:
+        return {"count": len(rows), "snapshot": digest.hexdigest()}
+    if snapshot != digest.hexdigest():
+        raise HTTPException(status_code=409, detail="entry_state_or_version_conflict")
+
+    # Bound SQL parameter counts while keeping updates and audit events atomic.
+    for start in range(0, len(rows), 1000):
+        batch = rows[start:start + 1000]
+        await db.execute(update(DailyEntry).where(DailyEntry.id.in_([row.id for row in batch]))
+                         .values(status="confirmed", version=DailyEntry.version + 1, updated_by=user.id))
+        await db.execute(insert(SubmissionEvent), [
+            dict(entry_id=row.id, actor_id=user.id, occurred_at=datetime.now(timezone.utc),
+                 action_code="confirmed", from_status="unconfirmed", to_status="confirmed")
+            for row in batch
+        ])
+    await db.commit()
+    return {"count": len(rows)}
 
 
 @router.post("/entries/{entry_id}/confirm", response_model=DailyEntryOut, dependencies=[Depends(require_csrf)])

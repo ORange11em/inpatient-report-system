@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { entryFormHref, entryAccess, historyStatusCountsPath, groupEntriesByDate } from "../lib/history-view.mjs";
+import { entryFormHref, entryAccess, historyConfirmAllPath, historyStatusCountsPath, groupEntriesByDate } from "../lib/history-view.mjs";
 test("แก้ไขใช้หอ วัน ISO และ primary key เวรของรายการ ไม่ใช้ค่าปัจจุบัน", () => {
   const url = new URL(entryFormHref({ ward_id: "example-b", service_date: "2026-10-31", shift_type_id: 73 }), "http://localhost");
   assert.equal(url.pathname, "/entries");
@@ -30,4 +30,11 @@ test("history keeps the shift in status counts and keeps closed wards read-only"
   assert.equal(params.get("ward_id"), "ward-a");
   assert.equal(params.has("status"), false);
   assert.equal(entryAccess({ status: "confirmed" }, { is_active: false, can_write: false }, { is_admin: true }).returnable, false);
+});
+test("ยืนยันทั้งหมดส่งเฉพาะตัวกรองหอ วันที่ และเวร โดยไม่จำกัดหน้า", () => {
+  const path = historyConfirmAllPath({
+    ward_id: "a", shift_type_id: "2", date_from: "2026-01-01", date_to: "2026-01-31",
+    status: "unconfirmed", offset: 50, limit: 50,
+  });
+  assert.equal(path, "/entries/confirm-all?ward_id=a&date_from=2026-01-01&date_to=2026-01-31&shift_type_id=2");
 });
