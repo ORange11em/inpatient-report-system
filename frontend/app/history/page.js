@@ -193,13 +193,18 @@ function HistoryWorkspace() {
           <Button key={status} variant={applied.status === status ? "primary" : "secondary"} aria-pressed={applied.status === status} onClick={() => apply({ ...applied, status })}>
             {label}{counts && ` (${formatThaiNumber(counts[status || "all"])})`}
           </Button>)}
-        {applied.status !== "confirmed" && wards.some(ward => ward.can_write && ward.is_active !== false && (!applied.ward_id || ward.id === applied.ward_id)) &&
-          <Button icon="check" disabled={changed || !counts?.unconfirmed} onClick={confirmAll}>ยืนยันทั้งหมด</Button>}
         <a className="ui-button ui-button--ghost" href="/">ตรวจเวรที่ยังไม่บันทึกในหน้าแรก</a>
       </div>
     </section>}
     <section className="history-results-section" aria-labelledby="history-results-heading" aria-busy={busy || catalogBusy}>
-      <div className="history-results-heading"><h2 id="history-results-heading" tabIndex={-1} ref={heading}>ผลการค้นหา</h2>{applied && !busy && !error && <p className="ui-field-hint">หน้า {formatThaiNumber(page + 1)} · แสดง {formatThaiNumber(rows.length)} รายการ{more ? " · มีรายการถัดไป" : ""}</p>}</div>
+      <div className="history-results-heading">
+        <div className="history-results-summary">
+          <h2 id="history-results-heading" tabIndex={-1} ref={heading}>ผลการค้นหา</h2>
+          {applied && !busy && !error && <p className="ui-field-hint">หน้า {formatThaiNumber(page + 1)} · แสดง {formatThaiNumber(rows.length)} รายการ{more ? " · มีรายการถัดไป" : ""}</p>}
+        </div>
+        {applied && !busy && !catalogBusy && !catalogError && !error && applied.status !== "confirmed" && wards.some(ward => ward.can_write && ward.is_active !== false && (!applied.ward_id || ward.id === applied.ward_id)) &&
+          <Button icon="check" disabled={changed || !counts?.unconfirmed} onClick={confirmAll}>ยืนยันทั้งหมด</Button>}
+      </div>
       {busy || catalogBusy ? <Card><Skeleton label="กำลังโหลดรายการข้อมูล" lines={6} /></Card> : error && !operation ? <Card><ErrorState title="ค้นหาหรือปรับสถานะข้อมูลไม่สำเร็จ" description={error.replaceAll("ward", "หอผู้ป่วย")} onRetry={() => load(applied || filters, page)} /></Card> : catalogError ? null : !applied ? <Card><EmptyState title="เลือกตัวกรองเพื่อดูประวัติ" description="กำหนดหอผู้ป่วย ช่วงวันที่ และสถานะ แล้วกดค้นหารายการ" icon="history" /></Card> : !rows.length ? <Card><EmptyState title={pendingView ? "ไม่มีรายการรอยืนยัน" : "ไม่พบรายการในช่วงที่เลือก"} description={pendingView ? "ไม่พบข้อมูลรอยืนยันตามตัวกรองนี้ ตรวจสอบช่วงวันหรือเริ่มบันทึกข้อมูลประจำวันได้" : "ลองล้างตัวกรองหรือเปลี่ยนช่วงวันที่"} icon={pendingView ? "check" : "empty"} action={<div className="ui-actions"><Button variant="secondary" onClick={reset}>ล้างตัวกรอง</Button>{(applied.date_from || applied.date_to) && <Button variant="ghost" onClick={() => apply({ ...applied, date_from: addDaysISO(todayISO(), -29), date_to: todayISO() })}>ดู 30 วันล่าสุด</Button>}<a className="ui-button ui-button--ghost" href="/entries">ไปบันทึกข้อมูล</a></div>} /></Card> : <HistoryResults {...{ rows, wards, shifts, user, pendingView, busy, view, setView }} onInspect={inspect} />}
       {applied && !error && !busy && !catalogError && (page > 0 || more) && <nav className="history-pagination" aria-label="แบ่งหน้ารายการ"><Button variant="secondary" disabled={busy || page === 0} onClick={() => load(applied, page - 1)}>ก่อนหน้า</Button><span>หน้า {formatThaiNumber(page + 1)}</span><Button variant="secondary" disabled={busy || !more} onClick={() => load(applied, page + 1)}>ถัดไป</Button></nav>}
     </section>
