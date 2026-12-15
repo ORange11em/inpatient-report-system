@@ -330,7 +330,7 @@ class SqlImportBatch(Base):
     __tablename__ = "sql_import_batches"
     __table_args__ = (
         CheckConstraint(
-            "status IN ('uploaded', 'validated', 'completed', 'completed_with_issues', 'cancelled')",
+            "status IN ('queued', 'processing', 'uploaded', 'validated', 'completed', 'completed_with_issues', 'cancelled', 'failed')",
             name="ck_sql_import_batch_status",
         ),
         Index("ix_sql_import_batches_created_at", "created_at"),
@@ -340,7 +340,14 @@ class SqlImportBatch(Base):
     filename: Mapped[str] = mapped_column(String(255), nullable=False)
     file_checksum: Mapped[str] = mapped_column(String(64), nullable=False)
     file_size_bytes: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
-    status: Mapped[str] = mapped_column(String(32), nullable=False, default="uploaded", server_default="uploaded")
+    status: Mapped[str] = mapped_column(String(32), nullable=False, default="queued", server_default="queued")
+    progress_stage: Mapped[str] = mapped_column(String(40), nullable=False, default="uploading", server_default="uploading")
+    progress_percent: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    processed_rows: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    progress_message: Mapped[str | None] = mapped_column(String(255))
+    error_code: Mapped[str | None] = mapped_column(String(64))
+    error_message: Mapped[str | None] = mapped_column(Text)
+    error_ref_id: Mapped[str | None] = mapped_column(String(32))
     total_rows: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
     valid_rows: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
     error_rows: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
@@ -355,6 +362,8 @@ class SqlImportBatch(Base):
     )
     created_by: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    processing_started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    processing_finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     validated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     imported_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     cancelled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

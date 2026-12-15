@@ -37,6 +37,23 @@ from app.models import (  # noqa: E402
 )
 from app.security import hash_password, normalize_username  # noqa: E402
 from app.sql_import_parser import SqlParseError, parse_sql_dump  # noqa: E402
+from app.sql_import_service import classify_import_exception  # noqa: E402
+from sqlalchemy.exc import OperationalError, ProgrammingError  # noqa: E402
+
+
+async def _wait_for_batch_ready(client: httpx.AsyncClient, batch_id: str, timeout_s: float = 60.0) -> dict:
+    deadline = asyncio.get_running_loop().time() + timeout_s
+    last = None
+    while asyncio.get_running_loop().time() < deadline:
+        resp = await client.get(f"/api/v1/admin/import/batches/{batch_id}/status")
+        assert resp.status_code == 200, resp.text
+        last = resp.json()
+        if last["status"] not in ("queued", "processing"):
+            full = await client.get(f"/api/v1/admin/import/batches/{batch_id}")
+            assert full.status_code == 200
+            return full.json()
+        await asyncio.sleep(0.08)
+    raise AssertionError(f"Batch {batch_id} did not finish within {timeout_s}s; last={last}")
 
 
 class SqlDumpParserUnitTests(unittest.TestCase):
@@ -83,6 +100,33 @@ class SqlDumpParserUnitTests(unittest.TestCase):
         with self.assertRaises(SqlParseError) as bin_ctx:
             parse_sql_dump(b"INSERT INTO data_all VALUES ('10'\x00);")
         self.assertEqual(bin_ctx.exception.code, "invalid_binary_file")
+
+    def test_error_classification_produces_safe_thai_messages_and_ref_ids(self):
+        status_t, code_t, msg_t, ref_t = classify_import_exception(
+            ProgrammingError("SELECT * FROM sql_import_batches", {}, Exception('relation "sql_import_batches" does not exist')),
+        )
+        self.assertEqual(status_t, 503)
+        self.assertEqual(code_t, "staging_tables_missing")
+        self.assertIn("ตารางพักข้อมูล", msg_t)
+        self.assertTrue(ref_t.startswith("IMP-"))
+
+        status_c, code_c, msg_c, ref_c = classify_import_exception(
+            OperationalError("SELECT 1", {}, Exception("connection refused postgresql://secret@127.0.0.1")),
+        )
+        self.assertEqual(status_c, 503)
+        self.assertEqual(code_c, "database_connection_failed")
+        self.assertNotIn("secret", msg_c)
+        self.assertTrue(ref_c.startswith("IMP-"))
+
+        status_m, code_m, msg_m, _ = classify_import_exception(MemoryError())
+        self.assertEqual(status_m, 507)
+        self.assertEqual(code_m, "out_of_memory")
+        self.assertIn("หน่วยความจำ", msg_m)
+
+        status_to, code_to, msg_to, _ = classify_import_exception(TimeoutError())
+        self.assertEqual(status_to, 504)
+        self.assertEqual(code_to, "processing_timeout")
+        self.assertIn("เกินเวลา", msg_to)
 
 
 class Wave3ImportApiIntegrationTests(unittest.TestCase):
@@ -260,10 +304,15 @@ class Wave3ImportApiIntegrationTests(unittest.TestCase):
                     headers={"X-CSRF-Token": csrf},
                     files={"file": (f"legacy_sample_{suffix}.sql", sql_payload.encode("utf-8"), "application/sql")},
                 )
-                self.assertEqual(upload_resp.status_code, 201, upload_resp.text)
-                batch = upload_resp.json()
-                batch_id = batch["id"]
+                self.assertEqual(upload_resp.status_code, 202, upload_resp.text)
+                batch_id = upload_resp.json()["id"]
                 created_batch_ids.append(batch_id)
+
+                # Poll real progress until background job reaches validated
+                batch = await _wait_for_batch_ready(client, batch_id)
+                self.assertEqual(batch["status"], "validated")
+                self.assertEqual(batch["progress_percent"], 100)
+                self.assertEqual(batch["progress_stage"], "completed")
 
                 self.assertEqual(batch["total_rows"], 9)
                 self.assertEqual(batch["valid_rows"], 5)       # rows 1, 5, 6, 8, 9
@@ -398,9 +447,10 @@ class Wave3ImportApiIntegrationTests(unittest.TestCase):
                     headers={"X-CSRF-Token": csrf},
                     files={"file": (f"cancel_test_{suffix}.sql", b"INSERT INTO pressure VALUES ('10','2024-02-15',0,5);", "application/sql")},
                 )
-                self.assertEqual(cancel_upload.status_code, 201)
+                self.assertEqual(cancel_upload.status_code, 202)
                 cancel_batch_id = cancel_upload.json()["id"]
                 created_batch_ids.append(cancel_batch_id)
+                await _wait_for_batch_ready(client, cancel_batch_id)
 
                 cancel_resp = await client.post(
                     f"/api/v1/admin/import/batches/{cancel_batch_id}/cancel",

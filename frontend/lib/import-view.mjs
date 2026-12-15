@@ -1,12 +1,26 @@
-/** Pure presentation & grouping helpers for Wave 3 Web SQL Import & Staging. */
+/** Pure presentation, progress tracking, & grouping helpers for Wave 3 Web SQL Import & Staging. */
 
 export const BATCH_STATUS_META = {
+  queued: { label: "รอคิวประมวลผล", tone: "info", badgeStatus: "unconfirmed" },
+  processing: { label: "กำลังประมวลผล", tone: "info", badgeStatus: "unconfirmed" },
   uploaded: { label: "อัปโหลดแล้ว", tone: "info", badgeStatus: "unconfirmed" },
   validated: { label: "ตรวจสอบแล้ว", tone: "info", badgeStatus: "unconfirmed" },
   completed: { label: "นำเข้าเสร็จสมบูรณ์", tone: "success", badgeStatus: "confirmed" },
   completed_with_issues: { label: "นำเข้าบางส่วน (ยังมีรายการค้าง)", tone: "warning", badgeStatus: "unrecorded" },
   cancelled: { label: "ยกเลิกแล้ว", tone: "neutral", badgeStatus: "readonly" },
+  failed: { label: "ประมวลผลไม่สำเร็จ", tone: "danger", badgeStatus: "overdue" },
 };
+
+export const PROGRESS_STEPS = [
+  { key: "uploading", label: "1. กำลังอัปโหลดไฟล์" },
+  { key: "parsing", label: "2. กำลังอ่านข้อมูล SQL" },
+  { key: "checking_structure", label: "3. กำลังตรวจสอบโครงสร้าง" },
+  { key: "checking_duplicates", label: "4. กำลังตรวจสอบข้อมูลซ้ำ" },
+  { key: "validating", label: "5. กำลังตรวจสอบความถูกต้อง" },
+  { key: "staging_insert", label: "6. กำลังบันทึกข้อมูลลง Staging" },
+  { key: "summarizing", label: "7. กำลังสร้างสรุปผล" },
+  { key: "completed", label: "8. ประมวลผลสำเร็จ" },
+];
 
 export const ROW_STATUS_META = {
   pending: { label: "รอตรวจสอบ", tone: "neutral", badgeStatus: "readonly" },
@@ -35,6 +49,32 @@ export const TABLE_FILTER_OPTIONS = [
   { value: "tb_news", label: "ข่าวประชาสัมพันธ์ (tb_news)" },
   { value: "data_confirm", label: "ประวัติการยืนยันข้อมูล (data_confirm)" },
 ];
+
+export function isBatchInProgress(status) {
+  return status === "queued" || status === "processing";
+}
+
+export function getProgressStepState(stepKey, currentStage, batchStatus) {
+  if (batchStatus === "failed") {
+    return stepKey === currentStage ? "failed" : "pending";
+  }
+  const currentIdx = PROGRESS_STEPS.findIndex(item => item.key === currentStage);
+  const stepIdx = PROGRESS_STEPS.findIndex(item => item.key === stepKey);
+  if (currentIdx < 0 || stepIdx < 0) return "pending";
+  if (currentStage === "completed") return "done";
+  if (stepIdx < currentIdx) return "done";
+  if (stepIdx === currentIdx) return "active";
+  return "pending";
+}
+
+export function formatElapsedSeconds(seconds) {
+  const num = Number(seconds || 0);
+  if (!Number.isFinite(num) || num < 0) return "0.0 วินาที";
+  if (num < 60) return `${num.toFixed(1)} วินาที`;
+  const mins = Math.floor(num / 60);
+  const rem = Math.round(num % 60);
+  return `${mins} นาที ${rem} วินาที`;
+}
 
 export function formatFileSize(bytes) {
   const value = Number(bytes || 0);

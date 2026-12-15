@@ -11,6 +11,7 @@ import {
   Dialog,
   EmptyState,
   ErrorState,
+  Icon,
   InfoCallout,
   PageHeader,
   Select,
@@ -22,20 +23,38 @@ import {
 } from "@/components/ui";
 import { apiRequest, getErrorMessage } from "@/lib/api";
 import {
+  PROGRESS_STEPS,
   ROW_STATUS_FILTER_OPTIONS,
   TABLE_FILTER_OPTIONS,
+  formatElapsedSeconds,
   formatFileSize,
   formatThaiTimestamp,
   getBatchStatusMeta,
+  getProgressStepState,
   getRowStatusMeta,
   groupEditableFields,
+  isBatchInProgress,
 } from "@/lib/import-view.mjs";
 import { formatThaiNumber } from "@/lib/thai-date.mjs";
 import "@/styles/import.css";
 
+function syncBatchUrl(batchId) {
+  if (typeof window === "undefined") return;
+  const url = new URL(window.location.href);
+  if (batchId) url.searchParams.set("batch", batchId);
+  else url.searchParams.delete("batch");
+  window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
+}
+
+function readBatchIdFromUrl() {
+  if (typeof window === "undefined") return "";
+  return new URLSearchParams(window.location.search).get("batch") || "";
+}
+
 function SqlImportContent() {
   const { user, csrfToken } = useAuth();
   const fileInputRef = useRef(null);
+  const pollTimerRef = useRef(null);
 
   const [toast, setToast] = useState(null);
 
@@ -44,14 +63,17 @@ function SqlImportContent() {
   const [dragOver, setDragOver] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState("");
+  const [uploadErrorRef, setUploadErrorRef] = useState("");
 
   // History batches state
   const [batches, setBatches] = useState([]);
   const [batchesState, setBatchesState] = useState("loading");
+  const [batchesError, setBatchesError] = useState("");
 
   // Active staging batch state
   const [activeBatchId, setActiveBatchId] = useState("");
   const [activeBatch, setActiveBatch] = useState(null);
+  const [liveStatus, setLiveStatus] = useState(null);
   const [rows, setRows] = useState([]);
   const [rowsState, setRowsState] = useState("empty");
   const [totalFiltered, setTotalFiltered] = useState(0);
@@ -88,17 +110,32 @@ function SqlImportContent() {
   const [commitDialogOpen, setCommitDialogOpen] = useState(false);
   const [cancelDialogOpen, setCancelDialogOpen] = useState(false);
 
+  const selectBatch = useCallback(batchId => {
+    setActiveBatchId(batchId);
+    syncBatchUrl(batchId);
+  }, []);
+
   const loadBatches = useCallback(async ({ autoSelectFirst = false } = {}) => {
     if (!user?.is_admin) return;
     setBatchesState("loading");
+    setBatchesError("");
     try {
       const items = await apiRequest("/admin/import/batches");
       setBatches(items);
       setBatchesState(items.length ? "ready" : "empty");
       if (autoSelectFirst && items.length > 0) {
-        setActiveBatchId(prev => prev || items[0].id);
+        const urlBatchId = readBatchIdFromUrl();
+        const urlMatch = urlBatchId && items.find(item => item.id === urlBatchId);
+        const runningMatch = items.find(item => isBatchInProgress(item.status));
+        const chosen = urlMatch || runningMatch || items[0];
+        if (chosen) {
+          setActiveBatchId(prev => prev || chosen.id);
+          setActiveBatch(prev => prev || chosen);
+          syncBatchUrl(chosen.id);
+        }
       }
-    } catch {
+    } catch (error) {
+      setBatchesError(getErrorMessage(error, "โหลดประวัติการนำเข้าไม่สำเร็จ"));
       setBatchesState("error");
     }
   }, [user?.is_admin]);
@@ -142,11 +179,67 @@ function SqlImportContent() {
     loadBatches({ autoSelectFirst: true });
   }, [loadBatches]);
 
+  // Poll real backend progress whenever the active batch is queued or processing
+  const batchProcessing = isBatchInProgress(activeBatch?.status);
+
   useEffect(() => {
-    if (activeBatchId) {
-      loadBatchRows(activeBatchId);
+    if (!user?.is_admin || !activeBatchId) return;
+    if (batchProcessing) return;
+    loadBatchRows(activeBatchId);
+  }, [user?.is_admin, activeBatchId, batchProcessing, loadBatchRows]);
+
+  useEffect(() => {
+    if (pollTimerRef.current) {
+      clearTimeout(pollTimerRef.current);
+      pollTimerRef.current = null;
     }
-  }, [activeBatchId, loadBatchRows]);
+    if (!user?.is_admin || !activeBatchId || !batchProcessing) return;
+
+    let cancelled = false;
+    async function pollStatus() {
+      try {
+        const statusPayload = await apiRequest(`/admin/import/batches/${activeBatchId}/status`);
+        if (cancelled) return;
+        setLiveStatus(statusPayload);
+        setActiveBatch(prev => (prev && prev.id === activeBatchId ? { ...prev, ...statusPayload } : prev));
+
+        if (!isBatchInProgress(statusPayload.status)) {
+          await loadBatches();
+          if (statusPayload.status === "failed") {
+            setToast({
+              tone: "danger",
+              title: "ประมวลผลไฟล์ .sql ไม่สำเร็จ",
+              description: statusPayload.error_ref_id
+                ? `${statusPayload.error_message || "เกิดข้อผิดพลาด"} (รหัสอ้างอิง: ${statusPayload.error_ref_id})`
+                : statusPayload.error_message || "เกิดข้อผิดพลาดระหว่างประมวลผลไฟล์",
+            });
+          } else {
+            await loadBatchRows(activeBatchId, { status: "all", table: "all", search: "", page: 1 });
+            setToast({
+              tone: "success",
+              title: "ประมวลผลและตรวจสอบข้อมูลสำเร็จ",
+              description: `พบทั้งหมด ${formatThaiNumber(statusPayload.total_rows)} รายการ (ถูกต้อง ${formatThaiNumber(statusPayload.valid_rows)} / ผิดพลาด ${formatThaiNumber(statusPayload.error_rows)} / ซ้ำ ${formatThaiNumber(statusPayload.duplicate_rows)})`,
+            });
+          }
+          return;
+        }
+      } catch {
+        // Keep polling on transient read hiccup
+      }
+      if (!cancelled) {
+        pollTimerRef.current = setTimeout(pollStatus, 650);
+      }
+    }
+
+    pollStatus();
+    return () => {
+      cancelled = true;
+      if (pollTimerRef.current) {
+        clearTimeout(pollTimerRef.current);
+        pollTimerRef.current = null;
+      }
+    };
+  }, [user?.is_admin, activeBatchId, batchProcessing, loadBatches, loadBatchRows]);
 
   const selectableRows = useMemo(
     () => rows.filter(row => row.status !== "imported"),
@@ -168,6 +261,7 @@ function SqlImportContent() {
 
   function handleSelectFile(file) {
     setUploadError("");
+    setUploadErrorRef("");
     if (!file) {
       setSelectedFile(null);
       return;
@@ -177,12 +271,23 @@ function SqlImportContent() {
       setUploadError("กรุณาเลือกไฟล์นามสกุล .sql เท่านั้น");
       return;
     }
+    if (file.size === 0) {
+      setSelectedFile(null);
+      setUploadError("ไฟล์ .sql ว่างเปล่า ไม่มีข้อมูลสำหรับนำเข้า");
+      return;
+    }
+    if (file.size > 25 * 1024 * 1024) {
+      setSelectedFile(null);
+      setUploadError("ไฟล์ .sql มีขนาดใหญ่เกินขีดจำกัด 25 MB");
+      return;
+    }
     setSelectedFile(file);
   }
 
   async function handleUploadSubmit(event) {
     event.preventDefault();
     setUploadError("");
+    setUploadErrorRef("");
     if (!selectedFile) {
       setUploadError("กรุณาเลือกไฟล์ .sql ก่อนอัปโหลด");
       return;
@@ -202,17 +307,20 @@ function SqlImportContent() {
       setTableFilter("all");
       setSearchTerm("");
       setPage(1);
-      setActiveBatchId(created.id);
-      setActiveBatch(created);
-      await loadBatches();
-      await loadBatchRows(created.id, { status: "all", table: "all", search: "", page: 1 });
-      setToast({
-        tone: "success",
-        title: "อัปโหลดและตรวจสอบเบื้องต้นสำเร็จ",
-        description: `พบข้อมูลทั้งหมด ${formatThaiNumber(created.total_rows)} รายการ (ถูกต้อง ${formatThaiNumber(created.valid_rows)} / ผิดพลาด ${formatThaiNumber(created.error_rows)} / ซ้ำ ${formatThaiNumber(created.duplicate_rows)})`,
+      setRows([]);
+      setLiveStatus({
+        ...created,
+        elapsed_seconds: 0,
       });
+      setActiveBatch(created);
+      selectBatch(created.id);
+      await loadBatches();
+      if (!isBatchInProgress(created.status)) {
+        await loadBatchRows(created.id, { status: "all", table: "all", search: "", page: 1 });
+      }
     } catch (error) {
       setUploadError(getErrorMessage(error, "อัปโหลดไฟล์ .sql ไม่สำเร็จ กรุณาตรวจสอบรูปแบบไฟล์"));
+      setUploadErrorRef(error?.errorRefId || "");
     } finally {
       setUploading(false);
     }
@@ -444,7 +552,15 @@ function SqlImportContent() {
         cache: "no-store",
       });
       if (!response.ok) {
-        throw new Error(`HTTP ${response.status}`);
+        let message = "ดาวน์โหลดรายงานข้อผิดพลาดไม่สำเร็จ";
+        try {
+          const errJson = await response.json();
+          if (errJson?.detail?.message) message = errJson.detail.message;
+          if (errJson?.detail?.error_ref_id) message += ` (รหัสอ้างอิง: ${errJson.detail.error_ref_id})`;
+        } catch {
+          // Non-JSON response
+        }
+        throw new Error(message);
       }
       const blob = await response.blob();
       const disposition = response.headers.get("content-disposition") || "";
@@ -465,11 +581,11 @@ function SqlImportContent() {
         title: "ดาวน์โหลดรายงานข้อผิดพลาดแล้ว",
         description: `บันทึกไฟล์ ${filename} เรียบร้อยแล้ว`,
       });
-    } catch {
+    } catch (error) {
       setToast({
         tone: "danger",
         title: "ดาวน์โหลดรายงานข้อผิดพลาดไม่สำเร็จ",
-        description: "กรุณาลองใหม่อีกครั้ง",
+        description: error?.message || "กรุณาลองใหม่อีกครั้ง",
       });
     } finally {
       setDownloading(false);
@@ -496,6 +612,17 @@ function SqlImportContent() {
   }
 
   const isCancelled = activeBatch?.status === "cancelled";
+  const isFailed = activeBatch?.status === "failed";
+  const isBusyProcessing = isBatchInProgress(activeBatch?.status);
+  const progressInfo = (liveStatus && liveStatus.id === activeBatch?.id) ? liveStatus : activeBatch;
+  const elapsedSeconds = (() => {
+    if (progressInfo && typeof progressInfo.elapsed_seconds === "number") return progressInfo.elapsed_seconds;
+    if (activeBatch?.processing_started_at && activeBatch?.processing_finished_at) {
+      return Math.max(0, (new Date(activeBatch.processing_finished_at) - new Date(activeBatch.processing_started_at)) / 1000);
+    }
+    return 0;
+  })();
+
   const tableSummaryList = activeBatch?.table_summary ? Object.values(activeBatch.table_summary) : [];
   const fileWarnings = activeBatch?.ignored_tables?.file_warnings || [];
   const editGroups = editTarget ? groupEditableFields(editTarget.source_table, editTarget.editable_fields) : [];
@@ -510,7 +637,7 @@ function SqlImportContent() {
       {/* 1. อัปโหลดไฟล์ .sql */}
       <Card
         title="1. อัปโหลดไฟล์ .sql จากระบบเก่า"
-        description="ระบบอ่านเฉพาะคำสั่ง INSERT ของตารางผู้ป่วยในเข้าตารางพักข้อมูล (Staging) โดยไม่รัน SQL Dump กับฐานข้อมูลจริงโดยตรง และข้ามตารางรหัสผ่านอัตโนมัติ"
+        description="ระบบอ่านเฉพาะคำสั่ง INSERT ของตารางผู้ป่วยในเข้าตารางพักข้อมูล (Staging) แบบเบื้องหลังโดยไม่รัน SQL Dump กับฐานข้อมูลจริงโดยตรง และข้ามตารางรหัสผ่านอัตโนมัติ"
       >
         <form className="import-upload-form" onSubmit={handleUploadSubmit}>
           <div
@@ -528,7 +655,7 @@ function SqlImportContent() {
               <div className="import-dropzone-meta">
                 <strong>เลือกไฟล์ฐานข้อมูลระบบเก่า (.sql)</strong>
                 <span className="ui-muted">
-                  รองรับตาราง data_all, data_split_patient, pressure, readmit, tb_news และ data_confirm (UTF-8 หรือ TIS-620/Windows-874 สูงสุด 25 MB)
+                  รองรับตาราง data_all, data_split_patient, pressure, readmit, tb_news และ data_confirm (UTF-8 หรือ TIS-620/Windows-874 สูงสุด 25 MB / 50,000 แถว)
                 </span>
               </div>
               <input
@@ -538,7 +665,7 @@ function SqlImportContent() {
                 accept=".sql"
                 className="import-file-input"
                 aria-label="เลือกไฟล์ .sql สำหรับนำเข้า"
-                disabled={uploading}
+                disabled={uploading || isBusyProcessing}
                 onChange={event => handleSelectFile(event.target.files?.[0] || null)}
               />
             </div>
@@ -567,7 +694,7 @@ function SqlImportContent() {
                 type="submit"
                 icon="upload"
                 loading={uploading}
-                disabled={!selectedFile || uploading}
+                disabled={!selectedFile || uploading || isBusyProcessing}
               >
                 อัปโหลดไฟล์ .sql
               </Button>
@@ -576,14 +703,102 @@ function SqlImportContent() {
 
           {uploadError && (
             <InfoCallout tone="danger" title="อัปโหลดไฟล์ไม่สำเร็จ" role="alert">
-              {uploadError}
+              <div>{uploadError}</div>
+              {uploadErrorRef && <code className="import-ref-code">Error Reference ID: {uploadErrorRef}</code>}
             </InfoCallout>
           )}
         </form>
       </Card>
 
+      {/* Progress Bar จริงจาก Backend (แสดงขณะประมวลผล หรือเมื่อเพิ่งเสร็จ/ล้มเหลว) */}
+      {activeBatch && (isBusyProcessing || isFailed || (progressInfo && progressInfo.progress_stage === "completed" && activeBatch.processing_started_at)) && (
+        <Card
+          title="ความคืบหน้าการประมวลผลไฟล์ SQL (Real-Time Progress)"
+          description={`ไฟล์: ${activeBatch.filename} · ${progressInfo?.progress_message || activeBatch.progress_stage_label || ""}`}
+          actions={
+            <StatusBadge
+              status={getBatchStatusMeta(activeBatch.status).badgeStatus}
+              label={getBatchStatusMeta(activeBatch.status).label}
+            />
+          }
+        >
+          <div className="import-progress-box" data-testid="import-progress-box">
+            <div className="import-progress-header">
+              <strong>{progressInfo?.progress_message || progressInfo?.progress_stage_label || "กำลังประมวลผล..."}</strong>
+              <span className="import-progress-percent" data-testid="import-progress-percent">
+                {formatThaiNumber(progressInfo?.progress_percent ?? activeBatch.progress_percent ?? 0)}%
+              </span>
+            </div>
+
+            <div
+              className="import-progress-track"
+              role="progressbar"
+              aria-label="ความคืบหน้าการประมวลผลไฟล์ SQL"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={progressInfo?.progress_percent ?? activeBatch.progress_percent ?? 0}
+            >
+              <div
+                className={`import-progress-fill ${isFailed ? "is-failed" : ""}`}
+                style={{ width: `${Math.max(2, Math.min(100, progressInfo?.progress_percent ?? activeBatch.progress_percent ?? 0))}%` }}
+              />
+            </div>
+
+            <div className="import-progress-metrics">
+              <div className="import-progress-metric">
+                <span>ประมวลผลแล้ว / ทั้งหมด</span>
+                <strong>
+                  {formatThaiNumber(progressInfo?.processed_rows ?? activeBatch.processed_rows ?? 0)} / {formatThaiNumber(progressInfo?.total_rows ?? activeBatch.total_rows ?? 0)}
+                </strong>
+              </div>
+              <div className="import-progress-metric">
+                <span>ข้อมูลถูกต้อง</span>
+                <strong>{formatThaiNumber(progressInfo?.valid_rows ?? activeBatch.valid_rows ?? 0)}</strong>
+              </div>
+              <div className="import-progress-metric">
+                <span>ข้อมูลผิดพลาด</span>
+                <strong>{formatThaiNumber(progressInfo?.error_rows ?? activeBatch.error_rows ?? 0)}</strong>
+              </div>
+              <div className="import-progress-metric">
+                <span>ข้อมูลซ้ำ</span>
+                <strong>{formatThaiNumber(progressInfo?.duplicate_rows ?? activeBatch.duplicate_rows ?? 0)}</strong>
+              </div>
+              <div className="import-progress-metric">
+                <span>เวลาที่ใช้</span>
+                <strong>{formatElapsedSeconds(elapsedSeconds)}</strong>
+              </div>
+            </div>
+
+            <ol className="import-stage-list" aria-label="ขั้นตอนการประมวลผลจริง">
+              {PROGRESS_STEPS.map(step => {
+                const state = getProgressStepState(
+                  step.key,
+                  progressInfo?.progress_stage || activeBatch.progress_stage,
+                  activeBatch.status
+                );
+                return (
+                  <li key={step.key} className={`import-stage-item is-${state}`}>
+                    <Icon name={state === "done" ? "check" : state === "failed" ? "error" : state === "active" ? "refresh" : "clock"} />
+                    <span>{step.label}</span>
+                  </li>
+                );
+              })}
+            </ol>
+
+            {isFailed && (
+              <InfoCallout tone="danger" title="การประมวลผลไฟล์ไม่สำเร็จ" role="alert">
+                <div>{activeBatch.error_message || "เกิดข้อผิดพลาดระหว่างประมวลผลไฟล์ .sql"}</div>
+                {activeBatch.error_ref_id && (
+                  <code className="import-ref-code">Error Reference ID: {activeBatch.error_ref_id}</code>
+                )}
+              </InfoCallout>
+            )}
+          </div>
+        </Card>
+      )}
+
       {/* 2. สรุปจำนวนข้อมูล & ปุ่มจัดการ Staging Batch */}
-      {activeBatch && (
+      {activeBatch && !isBusyProcessing && !isFailed && (
         <Card
           title="2. สรุปจำนวนข้อมูลและตรวจสอบความถูกต้อง"
           description={`ชุดข้อมูลที่กำลังตรวจสอบ: ${activeBatch.filename}`}
@@ -763,7 +978,7 @@ function SqlImportContent() {
       )}
 
       {/* 3. รายการข้อมูลในตารางพักข้อมูล (Staging Rows) */}
-      {activeBatch && !isCancelled && (
+      {activeBatch && !isCancelled && !isBusyProcessing && !isFailed && (
         <Card
           title="3. รายการข้อมูลในตารางพักข้อมูล (Staging)"
           description={`แสดง ${formatThaiNumber(rows.length)} จาก ${formatThaiNumber(totalFiltered)} รายการที่ตรงกับตัวกรอง`}
@@ -985,7 +1200,13 @@ function SqlImportContent() {
         }
       >
         {batchesState === "loading" && <Skeleton lines={4} label="กำลังโหลดประวัติการนำเข้า" />}
-        {batchesState === "error" && <ErrorState onRetry={() => loadBatches()} />}
+        {batchesState === "error" && (
+          <ErrorState
+            title="โหลดประวัติการนำเข้าไม่สำเร็จ"
+            description={batchesError || "ตรวจสอบการเชื่อมต่อแล้วลองอีกครั้ง"}
+            onRetry={() => loadBatches()}
+          />
+        )}
         {batchesState === "empty" && (
           <EmptyState
             icon="database"
@@ -1019,11 +1240,21 @@ function SqlImportContent() {
                             {formatFileSize(item.file_size_bytes)} · SHA-256: {item.file_checksum.slice(0, 10)}…
                           </small>
                         </div>
+                        {item.error_ref_id && (
+                          <div>
+                            <code className="import-ref-code">{item.error_ref_id}</code>
+                          </div>
+                        )}
                       </td>
                       <td>{formatThaiTimestamp(item.created_at)}</td>
                       <td>{item.created_by_name || item.created_by_username || "—"}</td>
                       <td>
                         <StatusBadge status={meta.badgeStatus} label={meta.label} />
+                        {isBatchInProgress(item.status) && (
+                          <div>
+                            <small className="ui-muted">{item.progress_percent}% · {item.progress_stage_label}</small>
+                          </div>
+                        )}
                       </td>
                       <td>
                         <div className="import-history-counts">
@@ -1040,7 +1271,9 @@ function SqlImportContent() {
                           <Button
                             variant={isActive ? "primary" : "secondary"}
                             onClick={() => {
-                              setActiveBatchId(item.id);
+                              setActiveBatch(item);
+                              setLiveStatus(null);
+                              selectBatch(item.id);
                               setStatusFilter("all");
                               setTableFilter("all");
                               setSearchTerm("");
@@ -1049,7 +1282,7 @@ function SqlImportContent() {
                           >
                             {isActive ? "กำลังดูชุดนี้" : "เปิดดู"}
                           </Button>
-                          {item.status !== "cancelled" &&
+                          {!["cancelled", "failed", "queued", "processing"].includes(item.status) &&
                             (item.error_rows + item.duplicate_rows + item.skipped_rows) > 0 && (
                               <Button
                                 variant="ghost"

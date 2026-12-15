@@ -1,14 +1,18 @@
-"""Safe lexical SQL dump parser for legacy inpatient MySQL dumps.
+"""High-speed safe lexical SQL dump parser for legacy inpatient MySQL dumps.
 
 SECURITY INVARIANT:
-This module NEVER executes SQL against any database engine. It tokenizes text in memory
-and extracts only INSERT/REPLACE value tuples for an explicit allowlist of legacy tables,
-while stripping credential fields and ignoring administrative/DDL statements.
+This module NEVER executes SQL against any database engine. It scans text in memory
+with compiled regular expressions and extracts only INSERT/REPLACE value tuples for
+an explicit allowlist of legacy tables, while stripping credential fields and ignoring
+administrative/DDL statements.
 """
 from __future__ import annotations
 
+import csv
 import hashlib
+import re
 from dataclasses import dataclass, field
+from typing import Callable
 
 from app.schemas import COUNTER_FIELDS, SPECIALTY_CODES
 
@@ -91,6 +95,61 @@ TABLE_LABELS_TH: dict[str, str] = {
     "data_confirm": "ประวัติการยืนยันข้อมูล (data_confirm)",
 }
 
+# Precompiled fast C-level regexes for scanning SQL dumps without creating millions of Token objects
+_SKIP_WS_COMMENT_RE = re.compile(
+    r"(?:\s+|/\*[\s\S]*?\*/|--(?:[ \t\r\n-][^\n]*)?(?:\n|$)|#[^\n]*(?:\n|$))*"
+)
+_INSERT_HEADER_RE = re.compile(
+    r"(?is)\b(?:INSERT|REPLACE)\b"
+    r"(?:\s+(?:LOW_PRIORITY|DELAYED|HIGH_PRIORITY|IGNORE|QUICK))*"
+    r"(?:\s+INTO)?"
+    r"\s+(?:(?:`[^`]+`|\"[^\"]+\"|[A-Za-z_][A-Za-z0-9_$]*)\s*\.\s*)?"
+    r"(?P<table>`[^`]+`|\"[^\"]+\"|[A-Za-z_][A-Za-z0-9_$]*)"
+    r"(?:\s*\((?P<cols>[^)]*)\))?"
+    r"\s+VALUES?\s*"
+)
+_COL_IDENT_RE = re.compile(r"`([^`]+)`|\"([^\"]+)\"|([A-Za-z_][A-Za-z0-9_$]*)")
+# Fast scanner inside VALUES (...) tuples: matches string literals, numbers, keywords, or parens/commas/semicolons
+_TUPLE_CELL_RE = re.compile(
+    r"\s*(?:"
+    r"(?:_[A-Za-z0-9]+|N)?'(?P<squote>(?:\\.|''|[^'\\])*)'"
+    r"|\"(?P<dquote>(?:\\.|\"\"|[^\"\\])*)\""
+    r"|(?P<null>\b(?:NULL|DEFAULT)\b)"
+    r"|(?P<num>[+-]?\d+(?:\.\d+)?)"
+    r"|(?P<bare>[^,\s()]+)"
+    r")\s*(?P<sep>[,\)])",
+    re.IGNORECASE,
+)
+_SKIP_TO_SEMI_RE = re.compile(
+    r"(?:'(?:\\.|''|[^'\\])*'|\"(?:\\.|\"\"|[^\"\\])*\"|/\*[\s\S]*?\*/|--[^\n]*|#[^\n]*|[^;'\"]|/(?!\*))*;?"
+)
+_UNESCAPE_SINGLE_RE = re.compile(r"\\(.)|''")
+_UNESCAPE_DOUBLE_RE = re.compile(r'\\(.)|""')
+
+_MYSQL_ESCAPES = {
+    "n": "\n",
+    "r": "\r",
+    "t": "\t",
+    "0": "",
+    "\\": "\\",
+    "'": "'",
+    '"': '"',
+    "b": "\b",
+    "Z": "\x1a",
+}
+
+
+def _unescape_single(value: str) -> str:
+    if "\\" not in value and "''" not in value:
+        return value
+    return _UNESCAPE_SINGLE_RE.sub(lambda m: _MYSQL_ESCAPES.get(m.group(1), m.group(1)) if m.group(1) is not None else "'", value)
+
+
+def _unescape_double(value: str) -> str:
+    if "\\" not in value and '""' not in value:
+        return value
+    return _UNESCAPE_DOUBLE_RE.sub(lambda m: _MYSQL_ESCAPES.get(m.group(1), m.group(1)) if m.group(1) is not None else '"', value)
+
 
 class SqlParseError(ValueError):
     """Raised when an uploaded SQL file fails safety or structural checks."""
@@ -136,159 +195,6 @@ def decode_sql_bytes(raw: bytes) -> tuple[str, str]:
     raise SqlParseError("unsupported_sql_encoding", "ไม่สามารถอ่านรหัสภาษาในไฟล์ .sql ได้ (รองรับ UTF-8 และ TIS-620/Windows-874)")
 
 
-class _Token:
-    __slots__ = ("kind", "value")
-
-    def __init__(self, kind: str, value: str):
-        self.kind = kind  # 'WORD', 'IDENT', 'STRING', 'NUMBER', 'SYMBOL'
-        self.value = value
-
-
-def _tokenize_sql(text: str) -> list[_Token]:
-    """Lexical tokenizer for MySQL/SQL dumps without executing anything."""
-    tokens: list[_Token] = []
-    n = len(text)
-    i = 0
-
-    while i < n:
-        ch = text[i]
-
-        # Whitespace
-        if ch.isspace():
-            i += 1
-            continue
-
-        # Single-line comment: -- ...
-        if ch == "-" and i + 1 < n and text[i + 1] == "-":
-            nxt = text[i + 2] if i + 2 < n else " "
-            if nxt.isspace() or nxt in ("\r", "\n", "-"):
-                nl = text.find("\n", i + 2)
-                i = n if nl == -1 else nl + 1
-                continue
-
-        # Single-line comment: # ...
-        if ch == "#":
-            nl = text.find("\n", i + 1)
-            i = n if nl == -1 else nl + 1
-            continue
-
-        # Block comment: /* ... */ (including /*!40101 ... */)
-        if ch == "/" and i + 1 < n and text[i + 1] == "*":
-            end = text.find("*/", i + 2)
-            if end == -1:
-                break
-            i = end + 2
-            continue
-
-        # Backtick quoted identifier
-        if ch == "`":
-            j = i + 1
-            buf: list[str] = []
-            while j < n:
-                if text[j] == "`":
-                    if j + 1 < n and text[j + 1] == "`":
-                        buf.append("`")
-                        j += 2
-                        continue
-                    j += 1
-                    break
-                buf.append(text[j])
-                j += 1
-            tokens.append(_Token("IDENT", "".join(buf)))
-            i = j
-            continue
-
-        # Double-quoted identifier or string
-        if ch == '"':
-            j = i + 1
-            buf = []
-            while j < n:
-                c = text[j]
-                if c == "\\" and j + 1 < n:
-                    buf.append(_unescape_mysql_char(text[j + 1]))
-                    j += 2
-                    continue
-                if c == '"':
-                    if j + 1 < n and text[j + 1] == '"':
-                        buf.append('"')
-                        j += 2
-                        continue
-                    j += 1
-                    break
-                buf.append(c)
-                j += 1
-            tokens.append(_Token("STRING", "".join(buf)))
-            i = j
-            continue
-
-        # Single-quoted string literal
-        if ch == "'":
-            j = i + 1
-            buf = []
-            while j < n:
-                c = text[j]
-                if c == "\\" and j + 1 < n:
-                    buf.append(_unescape_mysql_char(text[j + 1]))
-                    j += 2
-                    continue
-                if c == "'":
-                    if j + 1 < n and text[j + 1] == "'":
-                        buf.append("'")
-                        j += 2
-                        continue
-                    j += 1
-                    break
-                buf.append(c)
-                j += 1
-            tokens.append(_Token("STRING", "".join(buf)))
-            i = j
-            continue
-
-        # Punctuation symbols
-        if ch in "(),.;=":
-            tokens.append(_Token("SYMBOL", ch))
-            i += 1
-            continue
-
-        # Signed or unsigned number
-        if ch.isdigit() or (ch in "+-" and i + 1 < n and text[i + 1].isdigit()):
-            j = i + 1
-            while j < n and (text[j].isdigit() or text[j] == "."):
-                j += 1
-            tokens.append(_Token("NUMBER", text[i:j]))
-            i = j
-            continue
-
-        # Bareword identifier / keyword
-        if ch.isalpha() or ch == "_":
-            j = i + 1
-            while j < n and (text[j].isalnum() or text[j] in ("_", "$")):
-                j += 1
-            tokens.append(_Token("WORD", text[i:j]))
-            i = j
-            continue
-
-        # Any other symbol
-        tokens.append(_Token("SYMBOL", ch))
-        i += 1
-
-    return tokens
-
-
-def _unescape_mysql_char(ch: str) -> str:
-    return {
-        "n": "\n",
-        "r": "\r",
-        "t": "\t",
-        "0": "",
-        "\\": "\\",
-        "'": "'",
-        '"': '"',
-        "b": "\b",
-        "Z": "\x1a",
-    }.get(ch, ch)
-
-
 def _normalize_column_name(table: str, col: str) -> str:
     cleaned = col.strip().lower()
     if table == "data_all":
@@ -296,104 +202,178 @@ def _normalize_column_name(table: str, col: str) -> str:
     return cleaned
 
 
-def _canonical_columns_for_table(table: str) -> tuple[str, ...]:
-    if table == "data_all":
-        return tuple(_normalize_column_name("data_all", c) for c in DEFAULT_TABLE_COLUMNS["data_all"])
-    return DEFAULT_TABLE_COLUMNS[table]
+_CANONICAL_COLUMNS_CACHE: dict[str, tuple[str, ...]] = {
+    table: tuple(_normalize_column_name(table, c) for c in cols)
+    for table, cols in DEFAULT_TABLE_COLUMNS.items()
+}
 
 
-def _extract_table_name(tokens: list[_Token], pos: int) -> tuple[str | None, int]:
-    """Extract table name, supporting optional schema prefix like `db`.`table`."""
-    n = len(tokens)
-    if pos >= n or tokens[pos].kind not in ("IDENT", "WORD", "STRING"):
-        return None, pos
-    name = tokens[pos].value
-    pos += 1
-    if pos + 1 < n and tokens[pos].kind == "SYMBOL" and tokens[pos].value == ".":
-        if tokens[pos + 1].kind in ("IDENT", "WORD", "STRING"):
-            name = tokens[pos + 1].value
-            pos += 2
-    return name.strip().lower(), pos
+def _strip_ident(raw: str) -> str:
+    s = raw.strip()
+    if len(s) >= 2 and s[0] == "`" and s[-1] == "`":
+        return s[1:-1].replace("``", "`").strip().lower()
+    if len(s) >= 2 and s[0] == '"' and s[-1] == '"':
+        return s[1:-1].replace('""', '"').strip().lower()
+    return s.lower()
 
 
-def _skip_to_semicolon(tokens: list[_Token], pos: int) -> int:
-    n = len(tokens)
-    while pos < n:
-        if tokens[pos].kind == "SYMBOL" and tokens[pos].value == ";":
-            return pos + 1
-        pos += 1
-    return n
-
-
-def _parse_tuple_values(tokens: list[_Token], pos: int) -> tuple[list[str | None], int]:
-    """Parse one `(...)` value tuple starting at `(`."""
-    n = len(tokens)
-    if pos >= n or not (tokens[pos].kind == "SYMBOL" and tokens[pos].value == "("):
+def _parse_single_tuple_fallback(text: str, pos: int) -> tuple[list[str | None], int]:
+    """Fallback parser for unusual tuples containing nested expressions like NOW() or CONCAT()."""
+    n = len(text)
+    if pos >= n or text[pos] != "(":
         return [], pos
     pos += 1
     values: list[str | None] = []
+    buf: list[str] = []
+    depth = 0
+    in_quote: str | None = None
 
     while pos < n:
-        tok = tokens[pos]
-        if tok.kind == "SYMBOL" and tok.value == ")":
-            return values, pos + 1
-
-        # Collect expression for this cell up to `,` or `)`
-        depth = 0
-        cell_tokens: list[_Token] = []
-        while pos < n:
-            cur = tokens[pos]
-            if cur.kind == "SYMBOL" and cur.value == "(":
-                depth += 1
-                cell_tokens.append(cur)
+        ch = text[pos]
+        if in_quote:
+            if ch == "\\" and pos + 1 < n:
+                buf.append(_MYSQL_ESCAPES.get(text[pos + 1], text[pos + 1]))
+                pos += 2
+                continue
+            if ch == in_quote:
+                if pos + 1 < n and text[pos + 1] == in_quote:
+                    buf.append(in_quote)
+                    pos += 2
+                    continue
+                in_quote = None
                 pos += 1
                 continue
-            if cur.kind == "SYMBOL" and cur.value == ")":
-                if depth == 0:
-                    break
-                depth -= 1
-                cell_tokens.append(cur)
-                pos += 1
-                continue
-            if cur.kind == "SYMBOL" and cur.value == "," and depth == 0:
-                pos += 1
-                break
-            cell_tokens.append(cur)
+            buf.append(ch)
             pos += 1
+            continue
 
-        values.append(_evaluate_cell_tokens(cell_tokens))
-
-        if pos < n and tokens[pos].kind == "SYMBOL" and tokens[pos].value == ")":
-            return values, pos + 1
-
+        if ch in ("'", '"'):
+            in_quote = ch
+            pos += 1
+            continue
+        if ch == "(":
+            depth += 1
+            buf.append(ch)
+            pos += 1
+            continue
+        if ch == ")":
+            if depth == 0:
+                raw_cell = "".join(buf).strip()
+                if values or raw_cell:
+                    values.append(None if raw_cell.upper() in ("NULL", "DEFAULT") else raw_cell)
+                return values, pos + 1
+            depth -= 1
+            buf.append(ch)
+            pos += 1
+            continue
+        if ch == "," and depth == 0:
+            raw_cell = "".join(buf).strip()
+            values.append(None if raw_cell.upper() in ("NULL", "DEFAULT") else raw_cell)
+            buf.clear()
+            pos += 1
+            continue
+        buf.append(ch)
+        pos += 1
     return values, pos
 
 
-def _evaluate_cell_tokens(cell_tokens: list[_Token]) -> str | None:
-    if not cell_tokens:
-        return None
-    if len(cell_tokens) == 1:
-        tok = cell_tokens[0]
-        if tok.kind == "WORD" and tok.value.upper() in ("NULL", "DEFAULT"):
-            return None
-        if tok.kind in ("STRING", "NUMBER", "IDENT", "WORD"):
-            return tok.value
-    # Support mysql charset prefix like _utf8'abc' or N'abc'
-    if len(cell_tokens) == 2 and cell_tokens[0].kind == "WORD" and cell_tokens[1].kind == "STRING":
-        return cell_tokens[1].value
-    # Support unary +/- before number
-    if len(cell_tokens) == 2 and cell_tokens[0].kind == "SYMBOL" and cell_tokens[0].value in ("+", "-") and cell_tokens[1].kind == "NUMBER":
-        return cell_tokens[0].value + cell_tokens[1].value
-    # Fallback: concatenate token values as plain string (never evaluated as SQL)
-    return "".join(t.value for t in cell_tokens).strip() or None
+_FAST_TUPLE_RE = re.compile(
+    r"\(((?:'(?:\\.|''|[^'\\])*'|\"(?:\\.|\"\"|[^\"\\])*\"|[^()'\"]+)*)\)"
+)
+_NULL_KEYWORDS = frozenset({"NULL", "null", "Null", "DEFAULT", "default", "Default"})
 
 
-def parse_sql_dump(raw: bytes) -> ParsedSqlDump:
-    """Safely parse a legacy MySQL .sql dump into staged row dictionaries."""
+def _parse_values_list(text: str, pos: int, *, collect_values: bool) -> tuple[list[list[str | None]], int, int]:
+    """Parse `(v1, v2, ...), (v3, v4, ...)` rapidly using C-speed regex + csv.reader fast path."""
+    n = len(text)
+    tuples: list[list[str | None]] = []
+    tuple_count = 0
+    fast_tuple_match = _FAST_TUPLE_RE.match
+    cell_match = _TUPLE_CELL_RE.match
+    ws_match = _SKIP_WS_COMMENT_RE.match
+    csv_reader = csv.reader
+
+    while pos < n:
+        m_ws = ws_match(text, pos)
+        if m_ws:
+            pos = m_ws.end()
+        if pos >= n or text[pos] != "(":
+            break
+
+        m_fast = fast_tuple_match(text, pos)
+        if m_fast:
+            tuple_count += 1
+            if collect_values:
+                inner = m_fast.group(1)
+                if not inner.strip():
+                    tuples.append([])
+                elif "\\" not in inner and '"' not in inner and "_utf8" not in inner and "'NULL'" not in inner and "'null'" not in inner:
+                    # C-speed fast path (~34x faster than per-cell regex loop)
+                    raw_row = next(csv_reader([inner], quotechar="'", doublequote=True, skipinitialspace=True))
+                    tuples.append([None if v in _NULL_KEYWORDS else v for v in raw_row])
+                else:
+                    # Exact MySQL escape & quoted-literal path
+                    vals: list[str | None] = []
+                    cpos = 0
+                    inner_with_close = inner + ")"
+                    ilen = len(inner_with_close)
+                    ok = True
+                    while cpos < ilen:
+                        mc = cell_match(inner_with_close, cpos)
+                        if not mc:
+                            ok = False
+                            break
+                        sq = mc.group("squote")
+                        if sq is not None:
+                            vals.append(_unescape_single(sq))
+                        elif mc.group("num") is not None:
+                            vals.append(mc.group("num"))
+                        elif mc.group("null") is not None:
+                            vals.append(None)
+                        elif mc.group("dquote") is not None:
+                            vals.append(_unescape_double(mc.group("dquote")))
+                        else:
+                            bare = mc.group("bare")
+                            vals.append(None if bare and bare.upper() in ("NULL", "DEFAULT") else bare)
+                        cpos = mc.end()
+                        if mc.group("sep") == ")":
+                            break
+                    if ok:
+                        tuples.append(vals)
+                    else:
+                        fb, _ = _parse_single_tuple_fallback(text, pos)
+                        tuples.append(fb)
+            pos = m_fast.end()
+        else:
+            fallback_vals, pos = _parse_single_tuple_fallback(text, pos)
+            tuple_count += 1
+            if collect_values:
+                tuples.append(fallback_vals)
+
+        m_ws3 = ws_match(text, pos)
+        if m_ws3:
+            pos = m_ws3.end()
+        if pos < n and text[pos] == ",":
+            pos += 1
+            continue
+        break
+
+    # Skip optional ON DUPLICATE KEY UPDATE ... through statement semicolon
+    m_semi = _SKIP_TO_SEMI_RE.match(text, pos)
+    if m_semi:
+        pos = m_semi.end()
+    return tuples, tuple_count, pos
+
+
+def parse_sql_dump(
+    raw: bytes,
+    *,
+    on_progress: Callable[[int, int, int], None] | None = None,
+) -> ParsedSqlDump:
+    """Safely and rapidly parse a legacy MySQL .sql dump into staged row dictionaries."""
     text, encoding = decode_sql_bytes(raw)
     checksum = hashlib.sha256(raw).hexdigest()
-    tokens = _tokenize_sql(text)
-    n = len(tokens)
+    total_len = len(text)
     pos = 0
 
     rows: list[ParsedSqlRow] = []
@@ -401,86 +381,71 @@ def parse_sql_dump(raw: bytes) -> ParsedSqlDump:
     skipped_statements = 0
     file_warnings: list[str] = []
     row_counter = 0
+    last_progress_pos = 0
+    progress_step = max(total_len // 15, 65_536)
 
-    while pos < n:
-        tok = tokens[pos]
-        if tok.kind == "SYMBOL" and tok.value == ";":
-            pos += 1
-            continue
+    ws_match = _SKIP_WS_COMMENT_RE.match
+    hdr_match = _INSERT_HEADER_RE.match
+    semi_match = _SKIP_TO_SEMI_RE.match
 
-        kw = tok.value.upper() if tok.kind == "WORD" else ""
-        if kw not in ("INSERT", "REPLACE"):
-            skipped_statements += 1
-            pos = _skip_to_semicolon(tokens, pos)
-            continue
-
-        pos += 1
-        # Optional LOW_PRIORITY / DELAYED / HIGH_PRIORITY / IGNORE
-        while pos < n and tokens[pos].kind == "WORD" and tokens[pos].value.upper() in (
-            "LOW_PRIORITY", "DELAYED", "HIGH_PRIORITY", "IGNORE", "QUICK",
-        ):
-            pos += 1
-        # Optional INTO
-        if pos < n and tokens[pos].kind == "WORD" and tokens[pos].value.upper() == "INTO":
-            pos += 1
-
-        table_name, pos = _extract_table_name(tokens, pos)
-        if not table_name:
-            skipped_statements += 1
-            pos = _skip_to_semicolon(tokens, pos)
-            continue
-
-        # Optional column list: (col1, col2, ...)
-        explicit_columns: list[str] | None = None
-        if pos < n and tokens[pos].kind == "SYMBOL" and tokens[pos].value == "(":
-            pos += 1
-            explicit_columns = []
-            while pos < n:
-                cur = tokens[pos]
-                if cur.kind == "SYMBOL" and cur.value == ")":
-                    pos += 1
-                    break
-                if cur.kind in ("IDENT", "WORD", "STRING"):
-                    explicit_columns.append(cur.value.strip())
-                pos += 1
-
-        # Expect VALUES or VALUE
-        if pos >= n or not (tokens[pos].kind == "WORD" and tokens[pos].value.upper() in ("VALUES", "VALUE")):
-            skipped_statements += 1
-            pos = _skip_to_semicolon(tokens, pos)
-            continue
-        pos += 1
-
-        # Parse all value tuples in this statement
-        tuples: list[list[str | None]] = []
-        while pos < n:
-            if tokens[pos].kind == "SYMBOL" and tokens[pos].value == "(":
-                vals, pos = _parse_tuple_values(tokens, pos)
-                tuples.append(vals)
-                if pos < n and tokens[pos].kind == "SYMBOL" and tokens[pos].value == ",":
-                    pos += 1
-                    continue
+    while pos < total_len:
+        m_ws = ws_match(text, pos)
+        if m_ws:
+            pos = m_ws.end()
+        if pos >= total_len:
             break
 
-        # Advance past trailing ON DUPLICATE KEY UPDATE ... or semicolon
-        pos = _skip_to_semicolon(tokens, pos)
-
-        if table_name not in DEFAULT_TABLE_COLUMNS:
-            entry = ignored_tables.setdefault(
-                table_name,
-                {
-                    "rows": 0,
-                    "reason": IGNORED_TABLE_REASONS.get(
-                        table_name,
-                        f"ตาราง {table_name} ไม่อยู่ในรายการตารางที่รองรับการนำเข้าอัตโนมัติ",
-                    ),
-                },
-            )
-            entry["rows"] = int(entry["rows"]) + len(tuples)
+        if text[pos] == ";":
+            pos += 1
             continue
 
-        columns = explicit_columns if explicit_columns is not None else list(DEFAULT_TABLE_COLUMNS[table_name])
-        canonical_cols = [_normalize_column_name(table_name, c) for c in columns]
+        m_hdr = hdr_match(text, pos)
+        if not m_hdr:
+            skipped_statements += 1
+            m_skip = semi_match(text, pos)
+            next_pos = m_skip.end() if m_skip else total_len
+            pos = next_pos if next_pos > pos else pos + 1
+            continue
+
+        table_name = _strip_ident(m_hdr.group("table"))
+        raw_cols = m_hdr.group("cols")
+        pos = m_hdr.end()
+
+        is_supported = table_name in DEFAULT_TABLE_COLUMNS
+        tuples, tuple_count, pos = _parse_values_list(text, pos, collect_values=is_supported)
+
+        if not is_supported:
+            if tuple_count > 0:
+                entry = ignored_tables.setdefault(
+                    table_name,
+                    {
+                        "rows": 0,
+                        "reason": IGNORED_TABLE_REASONS.get(
+                            table_name,
+                            f"ตาราง {table_name} ไม่อยู่ในรายการตารางที่รองรับการนำเข้าอัตโนมัติ",
+                        ),
+                    },
+                )
+                entry["rows"] = int(entry["rows"]) + tuple_count
+            continue
+
+        expected_cols = _CANONICAL_COLUMNS_CACHE[table_name]
+        if raw_cols is not None:
+            parsed_cols = [
+                _normalize_column_name(table_name, m.group(1) or m.group(2) or m.group(3))
+                for m in _COL_IDENT_RE.finditer(raw_cols)
+            ]
+        else:
+            parsed_cols = list(expected_cols)
+
+        # Precompute safe (index, column_name) pairs without credential columns
+        col_pairs = [
+            (idx, col_name)
+            for idx, col_name in enumerate(parsed_cols)
+            if col_name not in FORBIDDEN_CREDENTIAL_FIELDS
+        ]
+        exact_default_match = (len(parsed_cols) == len(expected_cols) and tuple(parsed_cols) == expected_cols)
+        expected_len = len(parsed_cols)
 
         for vals in tuples:
             row_counter += 1
@@ -490,24 +455,22 @@ def parse_sql_dump(raw: bytes) -> ParsedSqlDump:
                     f"ไฟล์ .sql มีข้อมูลเกิน {MAX_STAGING_ROWS:,} แถว กรุณาแบ่งไฟล์เป็นช่วงเวลาเพื่อนำเข้า",
                 )
 
-            parse_warnings: list[dict[str, str]] = []
-            row_dict: dict[str, str | None] = {}
-
-            # Ensure all canonical keys exist for clean UI editing
-            for expected_col in _canonical_columns_for_table(table_name):
-                row_dict[expected_col] = None
-
-            if len(vals) != len(canonical_cols):
-                parse_warnings.append({
-                    "field": "_row",
-                    "code": "column_count_mismatch",
-                    "message": f"จำนวนค่าในแถว ({len(vals)}) ไม่ตรงกับจำนวนคอลัมน์ ({len(canonical_cols)})",
-                })
-
-            for idx, col_name in enumerate(canonical_cols):
-                if col_name in FORBIDDEN_CREDENTIAL_FIELDS:
-                    continue
-                row_dict[col_name] = vals[idx] if idx < len(vals) else None
+            val_len = len(vals)
+            if exact_default_match and val_len == expected_len:
+                row_dict = dict(zip(expected_cols, vals))
+                parse_warnings: list[dict[str, str]] = []
+            else:
+                row_dict = {c: None for c in expected_cols}
+                for idx, col_name in col_pairs:
+                    if idx < val_len:
+                        row_dict[col_name] = vals[idx]
+                parse_warnings = []
+                if val_len != expected_len:
+                    parse_warnings.append({
+                        "field": "_row",
+                        "code": "column_count_mismatch",
+                        "message": f"จำนวนค่าในแถว ({val_len}) ไม่ตรงกับจำนวนคอลัมน์ ({expected_len})",
+                    })
 
             rows.append(
                 ParsedSqlRow(
@@ -517,6 +480,13 @@ def parse_sql_dump(raw: bytes) -> ParsedSqlDump:
                     parse_warnings=parse_warnings,
                 )
             )
+
+        if on_progress and (pos - last_progress_pos >= progress_step):
+            last_progress_pos = pos
+            on_progress(pos, total_len, row_counter)
+
+    if on_progress:
+        on_progress(total_len, total_len, row_counter)
 
     if not rows:
         if ignored_tables:

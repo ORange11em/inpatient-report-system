@@ -287,6 +287,123 @@
   font-variant-numeric: tabular-nums;
 }
 
+.import-progress-box {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.import-progress-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.import-progress-percent {
+  font-size: var(--text-lg);
+  font-weight: var(--weight-bold, 700);
+  color: var(--color-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.import-progress-track {
+  width: 100%;
+  height: 14px;
+  border-radius: 999px;
+  background: var(--color-subtle);
+  border: var(--border-width) solid var(--color-border);
+  overflow: hidden;
+}
+
+.import-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--color-primary);
+  transition: width 0.25s ease;
+}
+
+.import-progress-fill.is-failed {
+  background: var(--color-danger-text, #b42318);
+}
+
+.import-progress-metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: var(--space-3);
+}
+
+.import-progress-metric {
+  display: grid;
+  gap: 2px;
+  padding: var(--space-3);
+  border-radius: var(--radius-control);
+  background: var(--color-subtle);
+  border: var(--border-width) solid var(--color-border);
+}
+
+.import-progress-metric span {
+  font-size: var(--text-xs);
+  color: var(--color-muted);
+}
+
+.import-progress-metric strong {
+  font-size: var(--text-base);
+  font-variant-numeric: tabular-nums;
+}
+
+.import-stage-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: var(--space-2);
+}
+
+.import-stage-item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-control);
+  border: var(--border-width) solid var(--color-border);
+  background: var(--color-surface);
+  font-size: var(--text-xs);
+  color: var(--color-muted);
+}
+
+.import-stage-item.is-done {
+  border-color: color-mix(in srgb, #1f6b45 35%, var(--color-border));
+  background: color-mix(in srgb, #dcfce7 45%, var(--color-surface));
+  color: #166534;
+  font-weight: var(--weight-semibold);
+}
+
+.import-stage-item.is-active {
+  border-color: var(--color-primary);
+  background: var(--color-primary-soft);
+  color: var(--color-primary);
+  font-weight: var(--weight-semibold);
+}
+
+.import-stage-item.is-failed {
+  border-color: #ef4444;
+  background: #fee2e2;
+  color: #991b1b;
+  font-weight: var(--weight-semibold);
+}
+
+.import-ref-code {
+  display: inline-block;
+  margin-top: var(--space-1);
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--color-surface) 80%, transparent);
+  font-family: monospace;
+  font-size: var(--text-xs);
+}
+
 .import-toast {
   position: fixed;
   inset: auto var(--space-4) var(--space-4) auto;
