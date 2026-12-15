@@ -325,4 +325,78 @@ class LegacyImportIssue(Base):
     reason_code: Mapped[str] = mapped_column(String(80), nullable=False)
 
 
+class SqlImportBatch(Base):
+    """Staging batch metadata for Web SQL Import & Staging workflow (Wave 3)."""
+    __tablename__ = "sql_import_batches"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('uploaded', 'validated', 'completed', 'completed_with_issues', 'cancelled')",
+            name="ck_sql_import_batch_status",
+        ),
+        Index("ix_sql_import_batches_created_at", "created_at"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    filename: Mapped[str] = mapped_column(String(255), nullable=False)
+    file_checksum: Mapped[str] = mapped_column(String(64), nullable=False)
+    file_size_bytes: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    status: Mapped[str] = mapped_column(String(32), nullable=False, default="uploaded", server_default="uploaded")
+    total_rows: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    valid_rows: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    error_rows: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    duplicate_rows: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    skipped_rows: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    imported_rows: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    ignored_tables: Mapped[dict | None] = mapped_column(JSON)
+    table_summary: Mapped[dict | None] = mapped_column(JSON)
+    migration_batch_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("migration_batches.id", ondelete="SET NULL", name="fk_sql_import_batch_migration_batch"),
+    )
+    created_by: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    validated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    imported_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    cancelled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class SqlImportStagingRow(Base):
+    """Individual staged record parsed from an uploaded legacy .sql dump before production commit."""
+    __tablename__ = "sql_import_staging_rows"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('pending', 'valid', 'error', 'duplicate', 'skipped', 'imported')",
+            name="ck_sql_import_staging_row_status",
+        ),
+        Index("ix_sql_import_staging_rows_batch_status", "batch_id", "status"),
+        Index("ix_sql_import_staging_rows_batch_table", "batch_id", "source_table"),
+        UniqueConstraint("batch_id", "row_index", name="uq_sql_import_staging_batch_row_index"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    batch_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("sql_import_batches.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    row_index: Mapped[int] = mapped_column(Integer, nullable=False)
+    source_table: Mapped[str] = mapped_column(String(64), nullable=False)
+    business_key: Mapped[str | None] = mapped_column(String(255))
+    source_key_hash: Mapped[str | None] = mapped_column(String(64))
+    status: Mapped[str] = mapped_column(String(24), nullable=False, default="pending", server_default="pending")
+    previous_status: Mapped[str | None] = mapped_column(String(24))
+    raw_data: Mapped[dict] = mapped_column(JSON, nullable=False)
+    edited_data: Mapped[dict] = mapped_column(JSON, nullable=False)
+    errors: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
+    warnings: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
+    duplicate_info: Mapped[dict | None] = mapped_column(JSON)
+    is_edited: Mapped[bool] = mapped_column(nullable=False, default=False, server_default="false")
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=func.now(),
+        onupdate=func.now(),
+    )
+
+
 Index("ix_daily_entries_service_date", DailyEntry.service_date)

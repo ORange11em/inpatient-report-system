@@ -10,7 +10,8 @@ export class ApiError extends Error {
 
 export async function apiRequest(path, options = {}) {
   const headers = new Headers(options.headers || {});
-  if (options.body !== undefined) headers.set("Content-Type", "application/json");
+  const isFormData = typeof FormData !== "undefined" && options.body instanceof FormData;
+  if (options.body !== undefined && !isFormData) headers.set("Content-Type", "application/json");
   if (options.csrfToken) headers.set("X-CSRF-Token", options.csrfToken);
 
   const response = await fetch("/api/v1" + path, {
@@ -18,7 +19,7 @@ export async function apiRequest(path, options = {}) {
     credentials: "include",
     cache: "no-store",
     headers,
-    body: options.body === undefined ? undefined : JSON.stringify(options.body)
+    body: options.body === undefined ? undefined : isFormData ? options.body : JSON.stringify(options.body)
   });
 
   if (response.status === 204) return null;
@@ -64,7 +65,23 @@ const messages = {
   ward_code_already_exists: "รหัสหอผู้ป่วยนี้มีอยู่ในระบบแล้ว กรุณาใช้รหัสอื่น",
   shift_code_or_legacy_id_already_exists: "รหัสเวรนี้มีอยู่ในระบบแล้ว กรุณาใช้รหัสอื่น",
   shift_not_found: "ไม่พบข้อมูลประเภทเวรที่ต้องการแก้ไข",
-  capacity_date_order_invalid: "วันที่สิ้นสุดต้องไม่อยู่ก่อนวันที่เริ่มใช้งาน"
+  capacity_date_order_invalid: "วันที่สิ้นสุดต้องไม่อยู่ก่อนวันที่เริ่มใช้งาน",
+  invalid_sql_file_extension: "กรุณาเลือกไฟล์นามสกุล .sql เท่านั้น",
+  empty_sql_file: "ไฟล์ .sql ว่างเปล่า ไม่มีข้อมูลสำหรับนำเข้า",
+  sql_file_too_large: "ไฟล์ .sql มีขนาดใหญ่เกินขีดจำกัด 25 MB",
+  invalid_binary_file: "ไฟล์มีข้อมูลไบนารีที่ไม่ถูกต้อง กรุณาอัปโหลดไฟล์ .sql แบบข้อความเท่านั้น",
+  unsupported_sql_encoding: "ไม่สามารถอ่านรหัสภาษาในไฟล์ .sql ได้ (รองรับ UTF-8 และ TIS-620/Windows-874)",
+  no_importable_rows_found: "ไม่พบข้อมูลในตารางที่รองรับการนำเข้าในไฟล์ .sql นี้",
+  no_insert_statements_found: "ไม่พบคำสั่ง INSERT ของตารางระบบผู้ป่วยในในไฟล์ .sql นี้",
+  too_many_sql_rows: "ไฟล์ .sql มีจำนวนแถวเกินขีดจำกัด กรุณาแบ่งไฟล์ก่อนอัปโหลด",
+  import_batch_not_found: "ไม่พบชุดข้อมูลนำเข้าที่เลือก",
+  import_batch_cancelled: "ชุดข้อมูลนำเข้านี้ถูกยกเลิกไปแล้ว ไม่สามารถแก้ไขหรือดำเนินการต่อได้",
+  staging_row_not_found: "ไม่พบรายการข้อมูลในตารางพักข้อมูล",
+  staging_row_already_imported: "รายการนี้ถูกนำเข้าสู่ระบบจริงแล้ว ไม่สามารถแก้ไขได้",
+  no_valid_rows_to_import: "ไม่มีรายการที่ถูกต้องพร้อมนำเข้า กรุณาตรวจสอบหรือแก้ไขข้อมูลก่อน",
+  cannot_cancel_after_import: "ไม่สามารถยกเลิกชุดข้อมูลที่มีการนำเข้าสู่ระบบจริงไปแล้วได้",
+  no_rows_selected: "กรุณาเลือกรายการอย่างน้อย 1 รายการ",
+  afternoon_entry_not_found: "ไม่พบรายการเวรบ่ายที่รองรับข้อมูลแยกสาขา"
 };
 
 export function getErrorMessage(error, fallback = "ทำรายการไม่สำเร็จ กรุณาลองใหม่") {
@@ -72,6 +89,10 @@ export function getErrorMessage(error, fallback = "ทำรายการไ�
   if (error && error.status === 403 && error.detail === "ward_access_denied") return messages.ward_access_denied;
   if (error && error.status === 403 && error.detail === "ward_write_denied") return messages.ward_write_denied;
   if (error && error.status === 403 && error.detail === "system_admin_required") return messages.system_admin_required;
+  if (error && error.detail && typeof error.detail === "object" && !Array.isArray(error.detail)) {
+    if (error.detail.message) return String(error.detail.message);
+    if (error.detail.code && messages[error.detail.code]) return messages[error.detail.code];
+  }
   if (error && typeof error.detail === "string" && messages[error.detail]) return messages[error.detail];
   if (error && Array.isArray(error.detail)) {
     const joined = error.detail.map(item => String(item?.msg || "")).join(" ");

@@ -15,6 +15,7 @@ export const navigation = [
   { href: "/occupancy", label: "อัตราการครองเตียง", short: "ครองเตียง", icon: "bed", group: "ข้อมูลและรายงาน" },
   { href: "/users", label: "จัดการผู้ใช้และสิทธิ์", short: "ผู้ใช้", icon: "users", group: "การจัดการระบบ", adminOnly: true },
   { href: "/admin/master", label: "จัดการหอผู้ป่วยและเวร", short: "ตั้งค่า", icon: "settings", group: "การจัดการระบบ", adminOnly: true },
+  { href: "/admin/import", label: "นำเข้าข้อมูลระบบเก่า", short: "นำเข้าข้อมูล", icon: "upload", group: "การจัดการระบบ", adminOnly: true },
 ];
 export function pageContext(pathname, search = "") {
   const pending = pathname === "/history" && new URLSearchParams(search).get("status") === "unconfirmed";
