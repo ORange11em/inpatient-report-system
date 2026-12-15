@@ -197,6 +197,14 @@ function HistoryWorkspace() {
   return <AppShell><div className="history-page">
     <PageHeader title={title} description={pendingView ? "ตรวจข้อมูลที่บันทึกแล้วและรอการยืนยัน แยกตามวันที่" : "ค้นหา ดูรายละเอียด และแก้ไขข้อมูลด้วยแบบฟอร์มประจำวันเดิม"} />
     <Card className="history-filters">
+      <FilterBar chips={chips} onApply={() => apply()} onReset={reset} loading={busy || catalogBusy} applyLabel="ค้นหารายการ">
+      <Select label="หอผู้ป่วย" value={filters.ward_id} disabled={busy || catalogBusy} options={[{ value: "", label: "ทุกหอที่มีสิทธิ์" }, ...wards.map(ward => ({ value: ward.id, label: ward.name }))]} onChange={event => change("ward_id", event.target.value)} />
+      <DateRangePicker compact label="ช่วงวันที่" value={{ from: filters.date_from, to: filters.date_to }} disabled={busy || catalogBusy} onChange={value => setFilters(old => ({ ...old, customDates: true, date_from: value.from, date_to: value.to }))} />
+      <Select label="เวร" value={filters.shift_type_id} onChange={event => change("shift_type_id", event.target.value)}
+        disabled={busy} options={[{ value: "", label: "ทุกเวร" }, ...shifts.map(shift => ({ value: String(shift.id), label: shift.display_name }))]} />
+      <Select label="สถานะข้อมูล" value={filters.status} disabled={busy} options={[{ value: "", label: "ทั้งหมด" }, { value: "unconfirmed", label: "รอยืนยัน" }, { value: "confirmed", label: "ยืนยันแล้ว" }]} onChange={event => setFilters(historyStatus(filters, event.target.value))} />
+      </FilterBar>
+      {changed && <p className="ui-field-hint history-filter-hint">ตัวกรองมีการเปลี่ยนแปลง กดค้นหารายการเพื่อแสดงผลใหม่</p>}
       <div className="ui-actions history-periods" role="group" aria-label="เลือกช่วงเวลา">
         {periods.map(([key, label]) => {
           const range = historyRange(key);
@@ -205,13 +213,7 @@ function HistoryWorkspace() {
             disabled={busy || catalogBusy} onClick={() => apply({ ...filters, ...range, customDates: true })}>{label}</Button>;
         })}
       </div>
-      <FilterBar chips={chips} onApply={() => apply()} onReset={reset} loading={busy || catalogBusy} applyLabel="ค้นหารายการ">
-      <Select label="หอผู้ป่วย" value={filters.ward_id} disabled={busy || catalogBusy} options={[{ value: "", label: "ทุกหอที่มีสิทธิ์" }, ...wards.map(ward => ({ value: ward.id, label: ward.name }))]} onChange={event => change("ward_id", event.target.value)} />
-      <DateRangePicker compact label="ช่วงวันที่" value={{ from: filters.date_from, to: filters.date_to }} disabled={busy || catalogBusy} onChange={value => setFilters(old => ({ ...old, customDates: true, date_from: value.from, date_to: value.to }))} />
-      <Select label="เวร" value={filters.shift_type_id} onChange={event => change("shift_type_id", event.target.value)}
-        disabled={busy} options={[{ value: "", label: "ทุกเวร" }, ...shifts.map(shift => ({ value: String(shift.id), label: shift.display_name }))]} />
-      <Select label="สถานะข้อมูล" value={filters.status} disabled={busy} options={[{ value: "", label: "ทั้งหมด" }, { value: "unconfirmed", label: "รอยืนยัน" }, { value: "confirmed", label: "ยืนยันแล้ว" }]} onChange={event => setFilters(historyStatus(filters, event.target.value))} />
-    </FilterBar>{changed && <p className="ui-field-hint history-filter-hint">ตัวกรองมีการเปลี่ยนแปลง กดค้นหารายการเพื่อแสดงผลใหม่</p>}</Card>
+    </Card>
     {catalogError && <Card><ErrorState title="โหลดรายชื่อหอผู้ป่วยหรือเวรไม่สำเร็จ" description={catalogError.replaceAll("ward", "หอผู้ป่วย")} onRetry={() => setCatalogRetry(value => value + 1)} /></Card>}
     {!busy && !catalogBusy && !catalogError && applied && !error && <section className="history-status-filters" aria-label="กรองสถานะข้อมูล">
       {backlog?.failed && <p role="alert">โหลดจำนวนรายการค้างก่อนเดือนนี้ไม่สำเร็จ กรุณาค้นหาอีกครั้ง</p>}

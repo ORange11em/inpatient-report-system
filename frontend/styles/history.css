@@ -61,6 +61,15 @@
   .history-toast { bottom: calc(var(--mobile-nav-height) + var(--space-4) + env(safe-area-inset-bottom, 0px)); }
 }
 
-.history-periods { margin-bottom: var(--space-4); flex-wrap: wrap; }
+.history-periods { margin-top: var(--space-3); gap: var(--space-1); flex-wrap: wrap; }
+.history-periods .ui-button {
+  min-height: 2rem;
+  padding: var(--space-1) var(--space-2);
+  font-size: var(--text-sm);
+  line-height: 1.4;
+}
+@media (pointer: coarse) {
+  .history-periods .ui-button { min-height: 2.5rem; }
+}
 .history-status-filters .ui-actions > a { margin-inline-start: auto; }
 .history-backlog { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; }
