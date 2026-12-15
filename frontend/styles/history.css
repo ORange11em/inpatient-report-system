@@ -1,11 +1,28 @@
 .history-page { display: grid; gap: var(--space-5); min-width: 0; }
 .history-page .ui-page-header { margin-bottom: 0; }
-.history-filters .ui-filter-fields { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) minmax(0, 1fr); }
+.history-filters { container: history-filters / inline-size; }
+.history-filters .ui-filter-fields {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
 .history-filters .ui-filter-fields > * { min-width: 0; }
-.history-filters .ui-filter-fields > .ui-field:first-child { order: 1; }
-.history-filters .ui-filter-fields > .ui-field:nth-child(2) { order: 2; }
-.history-filters .ui-range { order: 2; }
-.history-filters .ui-filter-fields > .ui-field:last-child { order: 3; }
+.history-filters .ui-filter-form > .ui-actions { justify-content: flex-end; }
+
+@container history-filters (min-width: 35rem) {
+  .history-filters .ui-filter-bar:has(> .ui-filter-form) {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+  }
+  .history-filters .ui-filter-form { display: contents; }
+  .history-filters .ui-filter-fields { grid-column: 1 / -1; }
+  .history-filters .ui-filter-form > .ui-actions { grid-area: 2 / 2; }
+  .history-filters .ui-chips { grid-area: 2 / 1; }
+}
+
+@container history-filters (min-width: 52rem) {
+  .history-filters .ui-filter-fields {
+    grid-template-columns: minmax(0, 1.5fr) minmax(18rem, 1.45fr) minmax(0, .8fr) minmax(0, 1fr);
+  }
+}
 .history-filter-hint { margin: var(--space-3) 0 0; }
 .history-status-filters { display: grid; gap: var(--space-2); }
 .history-status-filters p { margin: 0; }
@@ -33,14 +50,9 @@
 .history-specialties dd { margin: 0; font-variant-numeric: tabular-nums; }
 .history-dialog-actions { margin-top: var(--space-4); }
 .history-toast { position: fixed; inset: auto var(--space-4) var(--space-4) auto; width: min(var(--dialog-width), calc(100% - var(--space-8))); z-index: var(--z-toast); }
-@media (min-width: 1280px) {
-  .history-filters .ui-filter-form { grid-template-columns: minmax(0, 1fr) auto; align-items: end; }
-}
 @media (max-width: 767px) {
   .history-results-heading > .ui-button { width: 100%; }
   .history-filters .ui-filter-fields { grid-template-columns: minmax(0, 1fr); }
-  .history-filters .ui-range { order: 2; }
-  .history-filters .ui-filter-fields > .ui-field:last-child { order: 3; }
   .history-date-group.ui-card { padding: var(--space-4); }
   .history-results .ui-record-card dl > div { align-items: start; gap: var(--space-4); }
   .history-results .ui-record-card dd { min-width: 0; overflow-wrap: anywhere; text-align: right; }
@@ -50,4 +62,5 @@
 }
 
 .history-periods { margin-bottom: var(--space-4); flex-wrap: wrap; }
+.history-status-filters .ui-actions > a { margin-inline-start: auto; }
 .history-backlog { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; }
