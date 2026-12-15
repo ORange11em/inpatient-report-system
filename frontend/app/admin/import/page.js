@@ -648,30 +648,21 @@ function SqlImportContent() {
               event.preventDefault();
               setDragOver(false);
               const dropped = event.dataTransfer?.files?.[0];
-              if (dropped) handleSelectFile(dropped);
+              if (dropped && !uploading && !isBusyProcessing) handleSelectFile(dropped);
             }}
           >
-            <div className="import-dropzone-row">
-              <div className="import-dropzone-meta">
-                <strong>เลือกไฟล์ฐานข้อมูลระบบเก่า (.sql)</strong>
-                <span className="ui-muted">
-                  รองรับตาราง data_all, data_split_patient, pressure, readmit, tb_news และ data_confirm (UTF-8 หรือ TIS-620/Windows-874 สูงสุด 25 MB / 50,000 แถว)
-                </span>
-              </div>
-              <input
-                ref={fileInputRef}
-                id="sql-import-file-input"
-                type="file"
-                accept=".sql"
-                className="import-file-input"
-                aria-label="เลือกไฟล์ .sql สำหรับนำเข้า"
-                disabled={uploading || isBusyProcessing}
-                onChange={event => handleSelectFile(event.target.files?.[0] || null)}
-              />
+            <div className="import-dropzone-meta">
+              <strong>ลากไฟล์ .sql มาวางที่นี่ หรือกดปุ่มเลือกไฟล์</strong>
+              <span className="ui-muted">
+                สูงสุด 25 MB และ 50,000 แถว · รองรับ UTF-8 หรือ TIS-620/Windows-874
+              </span>
+              <span className="ui-muted">
+                ตารางที่รองรับ ได้แก่ data_all, data_split_patient, pressure, readmit, tb_news และ data_confirm
+              </span>
             </div>
 
             {selectedFile && (
-              <div className="import-file-pill">
+              <div className="import-file-pill" role="status">
                 <strong>ไฟล์ที่เลือก:</strong>
                 <span>{selectedFile.name}</span>
                 <span className="ui-muted">({formatFileSize(selectedFile.size)})</span>
@@ -690,6 +681,27 @@ function SqlImportContent() {
             )}
 
             <div className="import-action-group">
+              <input
+                ref={fileInputRef}
+                id="sql-import-file-input"
+                type="file"
+                accept=".sql"
+                hidden
+                disabled={uploading || isBusyProcessing}
+                onChange={event => {
+                  const file = event.target.files?.[0];
+                  if (file) handleSelectFile(file);
+                  event.target.value = "";
+                }}
+              />
+              <Button
+                type="button"
+                variant="secondary"
+                disabled={uploading || isBusyProcessing}
+                onClick={() => fileInputRef.current?.click()}
+              >
+                {selectedFile ? "เปลี่ยนไฟล์" : "เลือกไฟล์ .sql"}
+              </Button>
               <Button
                 type="submit"
                 icon="upload"
