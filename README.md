@@ -13,33 +13,34 @@
 
 ---
 
-## ดาวน์โหลดชุดติดตั้งเซิร์ฟเวอร์ (Docker Offline Bundle)
+## ดาวน์โหลดชุดติดตั้งเซิร์ฟเวอร์ (ไฟล์เดียวจบ — Docker Offline Kit)
 
-สำหรับติดตั้งบนเซิร์ฟเวอร์โรงพยาบาล (`linux/amd64`) โดยไม่ต้องให้เซิร์ฟเวอร์ต่ออินเทอร์เน็ต ดาวน์โหลดเพียง **3 ไฟล์** ด้านล่างไปวางในโฟลเดอร์เดียวกันบนเซิร์ฟเวอร์ (ไฟล์ชุดนี้มีเฉพาะโปรแกรมเปล่า ไม่มีฐานข้อมูลจริง ข้อมูลผู้ป่วย หรือรหัสผ่านใด ๆ):
+สำหรับติดตั้งบนเซิร์ฟเวอร์โรงพยาบาล (`linux/amd64`) โดยไม่ต้องให้เซิร์ฟเวอร์ต่ออินเทอร์เน็ต กดดาวน์โหลดเพียง **ไฟล์เดียว** ด้านล่าง (มีเฉพาะโปรแกรมเปล่าและฐานข้อมูลเปล่า ไม่มีข้อมูลผู้ป่วยหรือรหัสผ่านใด ๆ):
 
-| ไฟล์ดาวน์โหลด | รายละเอียด |
-|---|---|
-| **[⬇ inpatient-docker-bundle.tar.gz](https://github.com/ORange11em/inpatient-report-system/releases/latest/download/inpatient-docker-bundle.tar.gz)** | ชุด Docker Image รวมเว็บและฐานข้อมูล (`inpatient-web:latest` + `postgres:17-alpine`, `linux/amd64`) |
-| **[⬇ docker-compose.yml](https://github.com/ORange11em/inpatient-report-system/releases/latest/download/docker-compose.yml)** | ไฟล์เปิดบริการ `db` และ `web` (ค่าเริ่มต้นพอร์ต `7004`) |
-| **[⬇ env.server.example](https://github.com/ORange11em/inpatient-report-system/releases/latest/download/env.server.example)** | ไฟล์ตัวอย่างตั้งค่าเซิร์ฟเวอร์ (เปลี่ยนชื่อเป็น `.env` แล้วแก้ `POSTGRES_PASSWORD` ก่อนรัน) |
-| [SHA256SUMS.txt](https://github.com/ORange11em/inpatient-report-system/releases/latest/download/SHA256SUMS.txt) · [ดูทุกเวอร์ชัน (Releases)](https://github.com/ORange11em/inpatient-report-system/releases) | ค่า SHA-256 สำหรับตรวจความสมบูรณ์ของไฟล์ และหน้ารวมรุ่นทั้งหมด |
+> **[⬇ ดาวน์โหลด inpatient-server-kit.zip (รุ่นล่าสุด)](https://github.com/ORange11em/inpatient-report-system/releases/latest/download/inpatient-server-kit.zip)** · [ดูทุกเวอร์ชัน (Releases)](https://github.com/ORange11em/inpatient-report-system/releases)
 
-### คำสั่งเปิดใช้งานด่วนบนเซิร์ฟเวอร์
+ข้างในไฟล์ `.zip` รวมครบทุกอย่างไว้แล้ว: `inpatient-docker-bundle.tar.gz` (`inpatient-web:latest` + `postgres:17-alpine`), `docker-compose.yml`, `.env.server.example`, `DEPLOYMENT_DOCKER_TH.md` และ `SHA256SUMS.txt`
+
+### คำสั่งเปิดใช้งานด่วนบนเซิร์ฟเวอร์ (4 ขั้นตอน)
 
 ```bash
-# 1. เตรียมไฟล์ตั้งค่าและเปลี่ยนรหัสผ่านฐานข้อมูลใน .env
-cp env.server.example .env
-nano .env   # แก้ POSTGRES_PASSWORD เป็นรหัสผ่านจริงที่ปลอดภัย
+# 1. แตกไฟล์แล้วเข้าไปในโฟลเดอร์
+unzip inpatient-server-kit.zip
+cd inpatient-server-kit
 
-# 2. โหลด Docker Image จากไฟล์ .tar.gz แบบออฟไลน์ และเปิดบริการ
+# 2. สร้างไฟล์ตั้งค่า .env แล้วแก้รหัสผ่าน POSTGRES_PASSWORD เป็นรหัสจริง
+cp .env.server.example .env
+nano .env
+
+# 3. โหลด Docker Image แบบออฟไลน์ และเปิดระบบ
 docker load -i inpatient-docker-bundle.tar.gz
 docker compose up -d
 
-# 3. สร้างบัญชีผู้ดูแลระบบ (Admin) คนแรก
+# 4. สร้างบัญชีผู้ดูแลระบบ (Admin) คนแรก
 docker compose exec web sh -c "cd /app/backend && python -m app.cli.create_admin"
 ```
 
-เปิดใช้งานผ่านเบราว์เซอร์ในวง LAN ได้ที่ `http://<IP-เซิร์ฟเวอร์>:7004` — ดูขั้นตอนฉบับเต็ม การสร้างไฟล์ `.tar` เอง และการสำรอง/กู้คืนข้อมูลได้ที่ **[DEPLOYMENT_DOCKER_TH.md](DEPLOYMENT_DOCKER_TH.md)**
+เปิดใช้งานผ่านเบราว์เซอร์ในวง LAN / Wi-Fi โรงพยาบาลได้ที่ `http://<IP-เซิร์ฟเวอร์>:7004` — ดูรายละเอียดเพิ่มเติม การ build เอง และการสำรอง/กู้คืนข้อมูลได้ที่ **[DEPLOYMENT_DOCKER_TH.md](DEPLOYMENT_DOCKER_TH.md)**
 
 ---
 
