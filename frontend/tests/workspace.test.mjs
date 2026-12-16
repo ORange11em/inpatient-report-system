@@ -34,6 +34,7 @@ test("ผู้ดูแลระบบเห็นเมนูทั้งห�
   const sidebar = visibleNavigation({ isAdmin: true, hasWards: false });
   assert.ok(sidebar.some(item => item.href === "/users"));
   assert.ok(sidebar.some(item => item.href === "/admin/master"));
+  assert.ok(sidebar.some(item => item.href === "/admin/backup"));
   assert.ok(sidebar.some(item => item.href === "/entries"));
-  assert.equal(sidebar.length, 10);
+  assert.equal(sidebar.length, 11);
 });

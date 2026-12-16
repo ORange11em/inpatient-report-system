@@ -1290,10 +1290,12 @@ api_app = FastAPI(
     redoc_url=None,
     openapi_url="/openapi.json" if settings.docs_enabled else None,
 )
+from app.backup_api import build_backup_router
 from app.import_api import build_import_router
 
 api_app.include_router(router, prefix="/api/v1")
 api_app.include_router(build_import_router(require_admin, require_csrf), prefix="/api/v1")
+api_app.include_router(build_backup_router(require_admin, require_csrf), prefix="/api/v1")
 
 
 @api_app.get("/healthz", include_in_schema=False)

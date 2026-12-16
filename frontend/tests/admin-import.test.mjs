@@ -22,6 +22,7 @@ test("Sidebar system admin menu has exact Wave 3 order", () => {
       { href: "/users", label: "จัดการผู้ใช้และสิทธิ์", adminOnly: true },
       { href: "/admin/master", label: "จัดการหอผู้ป่วยและเวร", adminOnly: true },
       { href: "/admin/import", label: "นำเข้าข้อมูลระบบเก่า", adminOnly: true },
+      { href: "/admin/backup", label: "สำรองและกู้คืนข้อมูล", adminOnly: true },
     ]
   );
 });

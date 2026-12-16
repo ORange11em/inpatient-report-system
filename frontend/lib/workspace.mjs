@@ -16,6 +16,7 @@ export const navigation = [
   { href: "/users", label: "จัดการผู้ใช้และสิทธิ์", short: "ผู้ใช้", icon: "users", group: "การจัดการระบบ", adminOnly: true },
   { href: "/admin/master", label: "จัดการหอผู้ป่วยและเวร", short: "ตั้งค่า", icon: "settings", group: "การจัดการระบบ", adminOnly: true },
   { href: "/admin/import", label: "นำเข้าข้อมูลระบบเก่า", short: "นำเข้าข้อมูล", icon: "upload", group: "การจัดการระบบ", adminOnly: true },
+  { href: "/admin/backup", label: "สำรองและกู้คืนข้อมูล", short: "สำรองข้อมูล", icon: "database", group: "การจัดการระบบ", adminOnly: true },
 ];
 export function visibleNavigation({ isAdmin = false, hasWards = true } = {}) {
   return navigation.filter(item => (!item.adminOnly || isAdmin) && (!item.requiresWard || isAdmin || hasWards));
