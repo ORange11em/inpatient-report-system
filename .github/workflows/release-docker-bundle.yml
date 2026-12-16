@@ -1,0 +1,98 @@
+name: Release Offline Docker Bundle
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to publish (e.g. v0.1.0)"
+        required: true
+        default: "v0.1.0"
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Run backend and frontend unit tests
+        run: |
+          python3 -m pip install --upgrade pip
+          python3 -m pip install -r backend/requirements.txt httpx
+          (cd backend && python3 -m unittest discover -s tests -p "test_*.py" -t .)
+          (cd frontend && npm ci && npm run test:ui)
+
+      - name: Build offline Docker bundle (linux/amd64)
+        run: |
+          bash scripts/build_docker_bundle.sh
+          mkdir -p release-assets
+          gzip -c ../inpatient-docker-bundle.tar > release-assets/inpatient-docker-bundle.tar.gz
+          rm -f ../inpatient-docker-bundle.tar
+          cp docker-compose.yml release-assets/docker-compose.yml
+          cp .env.server.example release-assets/env.server.example
+          (
+            cd release-assets
+            sha256sum inpatient-docker-bundle.tar.gz docker-compose.yml env.server.example > SHA256SUMS.txt
+            cat SHA256SUMS.txt
+          )
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          TAG="${INPUT_TAG:-${GITHUB_REF_NAME}}"
+          cat > release-notes.md <<'EOF'
+          ## ชุดติดตั้งระบบรายงานจำนวนผู้ป่วยใน (Docker Offline Bundle — `linux/amd64`)
+
+          ชุดไฟล์พร้อมติดตั้งบนเซิร์ฟเวอร์โรงพยาบาลแบบไม่ต้องเชื่อมต่ออินเทอร์เน็ต (ประกอบด้วยโปรแกรมเปล่าและอิมเมจฐานข้อมูลเปล่า ไม่มีข้อมูลผู้ป่วยหรือรหัสผ่านใด ๆ)
+
+          ### ไฟล์ในชุดนี้
+          - **`inpatient-docker-bundle.tar.gz`** — รวม Docker Image `inpatient-web:latest` (Next.js 16 Standalone + FastAPI + Alembic) และ `postgres:17-alpine` (`linux/amd64`)
+          - **`docker-compose.yml`** — ไฟล์เปิดบริการฐานข้อมูลและหน้าเว็บ (พอร์ตเริ่มต้น `7004`)
+          - **`env.server.example`** — แม่แบบไฟล์ตั้งค่า `.env` สำหรับเซิร์ฟเวอร์ในวง LAN (`ALLOW_LAN_HTTP=true`)
+          - **`SHA256SUMS.txt`** — ค่า SHA-256 สำหรับตรวจสอบความสมบูรณ์ของไฟล์หลังดาวน์โหลด
+
+          ### วิธีติดตั้งบนเซิร์ฟเวอร์ (4 ขั้นตอน)
+          ```bash
+          # 1. ตรวจสอบความสมบูรณ์ของไฟล์ (ทางเลือก)
+          sha256sum -c SHA256SUMS.txt
+
+          # 2. สร้างไฟล์ .env และตั้งรหัสผ่าน POSTGRES_PASSWORD จริง
+          cp env.server.example .env
+          nano .env
+
+          # 3. โหลด Docker Image แบบออฟไลน์และเปิดระบบ
+          docker load -i inpatient-docker-bundle.tar.gz
+          docker compose up -d
+
+          # 4. สร้างบัญชีผู้ดูแลระบบ (Admin) คนแรก
+          docker compose exec web sh -c "cd /app/backend && python -m app.cli.create_admin"
+          ```
+
+          เปิดใช้งานผ่านเบราว์เซอร์ในวง LAN ที่ `http://<IP-เซิร์ฟเวอร์>:7004`
+          EOF
+
+          if gh release view "${TAG}" >/dev/null 2>&1; then
+            gh release upload "${TAG}" --clobber \
+              release-assets/inpatient-docker-bundle.tar.gz \
+              release-assets/docker-compose.yml \
+              release-assets/env.server.example \
+              release-assets/SHA256SUMS.txt
+          else
+            gh release create "${TAG}" \
+              --target "${GITHUB_SHA}" \
+              --latest \
+              --title "${TAG} — ชุดติดตั้ง Docker Offline Bundle (linux/amd64)" \
+              --notes-file release-notes.md \
+              release-assets/inpatient-docker-bundle.tar.gz \
+              release-assets/docker-compose.yml \
+              release-assets/env.server.example \
+              release-assets/SHA256SUMS.txt
+          fi
