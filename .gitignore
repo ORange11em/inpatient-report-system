@@ -17,6 +17,8 @@
 *.csv
 !backend/docs/templates/*.csv
 *inpatient-backup*.json*
+*.tar
+*.tar.gz
 
 # โฟลเดอร์ข้อมูล/สำรองข้อมูล
 data/
@@ -33,6 +35,7 @@ mysql-data/
 .env
 .env.*
 !.env.example
+!.env.server.example
 *.pem
 *.key
 secrets/

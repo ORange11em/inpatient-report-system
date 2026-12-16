@@ -1,4 +1,5 @@
 const nextConfig = {
+  output: "standalone",
   experimental: {
     proxyTimeout: 120_000,
   },
