@@ -19,24 +19,17 @@
 
 > **[⬇ ดาวน์โหลด inpatient-server-kit.zip (รุ่นล่าสุด)](https://github.com/ORange11em/inpatient-report-system/releases/latest/download/inpatient-server-kit.zip)** · [ดูทุกเวอร์ชัน (Releases)](https://github.com/ORange11em/inpatient-report-system/releases)
 
-ข้างในไฟล์ `.zip` รวมครบทุกอย่างไว้แล้ว: `inpatient-docker-bundle.tar.gz` (`inpatient-web:latest` + `postgres:17-alpine`), `docker-compose.yml`, `.env.server.example`, `DEPLOYMENT_DOCKER_TH.md` และ `SHA256SUMS.txt`
+ข้างในไฟล์ `.zip` รวมครบทุกอย่างไว้แล้ว: `start.sh`, `inpatient-docker-bundle.tar.gz` (`inpatient-web:latest` + `postgres:17-alpine`), `docker-compose.yml`, `.env.server.example`, `DEPLOYMENT_DOCKER_TH.md` และ `SHA256SUMS.txt`
 
-### คำสั่งเปิดใช้งานด่วนบนเซิร์ฟเวอร์ (4 ขั้นตอน)
+### คำสั่งเปิดใช้งานด่วนบนเซิร์ฟเวอร์ (ไม่ต้องแก้ไฟล์ `.env` เอง)
 
 ```bash
-# 1. แตกไฟล์แล้วเข้าไปในโฟลเดอร์
+# 1. แตกไฟล์แล้วรันสคริปต์เปิดระบบอัตโนมัติ (สุ่มรหัสผ่านฐานข้อมูลลง .env + โหลด Image + เปิดเว็บ)
 unzip inpatient-server-kit.zip
 cd inpatient-server-kit
+bash start.sh
 
-# 2. สร้างไฟล์ตั้งค่า .env แล้วแก้รหัสผ่าน POSTGRES_PASSWORD เป็นรหัสจริง
-cp .env.server.example .env
-nano .env
-
-# 3. โหลด Docker Image แบบออฟไลน์ และเปิดระบบ
-docker load -i inpatient-docker-bundle.tar.gz
-docker compose up -d
-
-# 4. สร้างบัญชีผู้ดูแลระบบ (Admin) คนแรก
+# 2. สร้างบัญชีผู้ดูแลระบบ (Admin) คนแรก
 docker compose exec web sh -c "cd /app/backend && python -m app.cli.create_admin"
 ```
 

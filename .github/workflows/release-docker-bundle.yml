@@ -37,9 +37,11 @@ jobs:
           cp docker-compose.yml inpatient-server-kit/docker-compose.yml
           cp .env.server.example inpatient-server-kit/.env.server.example
           cp DEPLOYMENT_DOCKER_TH.md inpatient-server-kit/DEPLOYMENT_DOCKER_TH.md
+          cp scripts/server_start.sh inpatient-server-kit/start.sh
+          chmod +x inpatient-server-kit/start.sh
           (
             cd inpatient-server-kit
-            sha256sum inpatient-docker-bundle.tar.gz docker-compose.yml .env.server.example > SHA256SUMS.txt
+            sha256sum inpatient-docker-bundle.tar.gz docker-compose.yml .env.server.example start.sh > SHA256SUMS.txt
             cat SHA256SUMS.txt
           )
           zip -0 -r release-assets/inpatient-server-kit.zip inpatient-server-kit
@@ -57,27 +59,21 @@ jobs:
           ดาวน์โหลดเพียงไฟล์เดียว: **`inpatient-server-kit.zip`** (ประกอบด้วยโปรแกรมเปล่าและอิมเมจฐานข้อมูลเปล่า ไม่มีข้อมูลผู้ป่วยหรือรหัสผ่านใด ๆ)
 
           ### สิ่งที่อยู่ข้างใน `inpatient-server-kit.zip`
+          - `start.sh` — สคริปต์เปิดระบบอัตโนมัติ (สุ่มรหัสผ่านฐานข้อมูลลง `.env` ให้เอง + โหลด Image + สั่ง `docker compose up -d`)
           - `inpatient-docker-bundle.tar.gz` — Docker Image รวมหน้าเว็บ + หลังบ้าน (`inpatient-web:latest`) และฐานข้อมูล (`postgres:17-alpine`)
           - `docker-compose.yml` — ไฟล์เปิดระบบ (ค่าเริ่มต้นพอร์ต `7004`)
-          - `.env.server.example` — ไฟล์แม่แบบตั้งค่า (เปลี่ยนชื่อเป็น `.env` แล้วแก้รหัสผ่านก่อนรัน)
+          - `.env.server.example` — ไฟล์แม่แบบตั้งค่า
           - `DEPLOYMENT_DOCKER_TH.md` — คู่มือติดตั้งฉบับเต็ม
           - `SHA256SUMS.txt` — ค่าตรวจสอบความสมบูรณ์ของไฟล์
 
-          ### วิธีติดตั้งบนเซิร์ฟเวอร์ (4 ขั้นตอน)
+          ### วิธีติดตั้งบนเซิร์ฟเวอร์ (ไม่ต้องแก้ไฟล์ `.env` เอง)
           ```bash
-          # 1. แตกไฟล์แล้วเข้าไปในโฟลเดอร์
+          # 1. แตกไฟล์แล้วรันสคริปต์เปิดระบบอัตโนมัติ
           unzip inpatient-server-kit.zip
           cd inpatient-server-kit
+          bash start.sh
 
-          # 2. สร้างไฟล์ .env และตั้งรหัสผ่าน POSTGRES_PASSWORD จริง
-          cp .env.server.example .env
-          nano .env
-
-          # 3. โหลด Docker Image แบบออฟไลน์และเปิดระบบ
-          docker load -i inpatient-docker-bundle.tar.gz
-          docker compose up -d
-
-          # 4. สร้างบัญชีผู้ดูแลระบบ (Admin) คนแรก
+          # 2. สร้างบัญชีผู้ดูแลระบบ (Admin) คนแรก
           docker compose exec web sh -c "cd /app/backend && python -m app.cli.create_admin"
           ```
 

@@ -2,7 +2,7 @@
 
 คู่มือนี้ใช้สำหรับแพ็กระบบทั้งหมด (หน้าเว็บ Next.js + หลังบ้าน FastAPI + ฐานข้อมูล PostgreSQL 17) เป็นไฟล์เดียวเพื่อนำไปเปิดใช้งานบนเซิร์ฟเวอร์โรงพยาบาลผ่านวง LAN โดยไม่จำเป็นต้องให้เซิร์ฟเวอร์ต่ออินเทอร์เน็ต
 
-> **ทางลัด (โหลดไฟล์เดียวจบ ไม่ต้อง build เอง):** ดาวน์โหลด **[inpatient-server-kit.zip](https://github.com/ORange11em/inpatient-report-system/releases/latest/download/inpatient-server-kit.zip)** จากหน้า [GitHub Releases ล่าสุด](https://github.com/ORange11em/inpatient-report-system/releases/latest) แล้วแตกไฟล์ด้วย `unzip inpatient-server-kit.zip && cd inpatient-server-kit` จากนั้นข้ามไปตั้งค่า `.env` และรัน **ขั้นที่ 3** ได้ทันที (`docker load -i` รองรับทั้งไฟล์ `.tar` และ `.tar.gz`)
+> **ทางลัด (โหลดไฟล์เดียวจบ ไม่ต้อง build หรือแก้ `.env` เอง):** ดาวน์โหลด **[inpatient-server-kit.zip](https://github.com/ORange11em/inpatient-report-system/releases/latest/download/inpatient-server-kit.zip)** จากหน้า [GitHub Releases ล่าสุด](https://github.com/ORange11em/inpatient-report-system/releases/latest) แล้วรัน `unzip inpatient-server-kit.zip && cd inpatient-server-kit && bash start.sh` (สคริปต์จะสุ่มรหัสผ่านฐานข้อมูลลง `.env`, โหลด Image และเปิดระบบให้ทันที) จากนั้นสร้างผู้ดูแลคนแรกด้วย `docker compose exec web sh -c "cd /app/backend && python -m app.cli.create_admin"`
 
 ---
 
