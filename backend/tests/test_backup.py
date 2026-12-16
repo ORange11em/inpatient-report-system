@@ -207,7 +207,7 @@ class BackupRouterAuthTests(IsolatedAsyncioTestCase):
         fake_db.scalar = AsyncMock(return_value=0)
         fake_db.get_bind.return_value = NS(dialect=NS(name="sqlite"))
 
-        async def fake_execute(_stmt):
+        async def fake_execute(*_args, **_kwargs):
             res = MagicMock()
             res.mappings.return_value.all.return_value = []
             return res
@@ -228,6 +228,110 @@ class BackupRouterAuthTests(IsolatedAsyncioTestCase):
         paths = set(api.api_app.openapi()["paths"].keys())
         self.assertIn("/api/v1/admin/backup/summary", paths)
         self.assertIn("/api/v1/admin/backup/export", paths)
+        self.assertIn("/api/v1/admin/backup/restore/preview", paths)
+        self.assertIn("/api/v1/admin/backup/restore", paths)
+
+    async def test_restore_preview_and_apply_endpoints(self):
+        test_app, fake_db = self._build_test_app(is_admin=True, csrf_token="valid-csrf-token")
+        admin_id = str(uuid4())
+        payload = build_backup_payload(
+            {
+                "users": [
+                    {
+                        "id": admin_id,
+                        "username": "admin_restore",
+                        "username_normalized": "admin_restore",
+                        "password_hash": "$argon2id$do-not-expose",
+                        "is_active": True,
+                        "created_at": datetime.now(timezone.utc).isoformat(),
+                    }
+                ],
+                "user_global_roles": [
+                    {"user_id": admin_id, "role_code": "system_admin"}
+                ],
+            },
+            actor_username="admin_restore",
+            table_order=["users", "user_global_roles"],
+        )
+        gz_bytes = compress_backup_payload(payload)
+        raw_json = json.dumps(payload).encode("utf-8")
+
+        class _FakeBegin:
+            async def __aenter__(self):
+                return self
+
+            async def __aexit__(self, exc_type, exc, tb):
+                return False
+
+        fake_db.in_transaction = MagicMock(return_value=False)
+        fake_db.begin = MagicMock(return_value=_FakeBegin())
+
+        transport = httpx.ASGITransport(app=test_app)
+        with patch.object(api, "is_system_admin", new=AsyncMock(return_value=True)):
+            async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+                # Reject invalid extension
+                bad_ext = await client.post(
+                    "/api/v1/admin/backup/restore/preview",
+                    headers={"X-CSRF-Token": "valid-csrf-token"},
+                    files={"file": ("dump.sql", b"SELECT 1;", "application/sql")},
+                )
+                self.assertEqual(bad_ext.status_code, 422)
+                self.assertEqual(bad_ext.json()["detail"], "invalid_backup_file_extension")
+
+                # Preview .json works and never exposes password hashes
+                res_json = await client.post(
+                    "/api/v1/admin/backup/restore/preview",
+                    headers={"X-CSRF-Token": "valid-csrf-token"},
+                    files={"file": ("backup.json", raw_json, "application/json")},
+                )
+                self.assertEqual(res_json.status_code, 200)
+                body = res_json.json()
+                self.assertEqual(body["checksum_sha256"], payload["checksum_sha256"])
+                self.assertEqual(body["tables"]["users"], 1)
+                self.assertNotIn("do-not-expose", res_json.text)
+
+                # Apply rejects mismatched checksum
+                res_mismatch = await client.post(
+                    "/api/v1/admin/backup/restore",
+                    headers={"X-CSRF-Token": "valid-csrf-token"},
+                    files={"file": ("backup.json.gz", gz_bytes, "application/gzip")},
+                    data={"expected_checksum": "0" * 64},
+                )
+                self.assertEqual(res_mismatch.status_code, 409)
+                self.assertEqual(res_mismatch.json()["detail"], "backup_checksum_mismatch")
+
+                # Apply succeeds with matching checksum
+                res_apply = await client.post(
+                    "/api/v1/admin/backup/restore",
+                    headers={"X-CSRF-Token": "valid-csrf-token"},
+                    files={"file": ("backup.json.gz", gz_bytes, "application/gzip")},
+                    data={"expected_checksum": payload["checksum_sha256"]},
+                )
+                self.assertEqual(res_apply.status_code, 200)
+                apply_body = res_apply.json()
+                self.assertTrue(apply_body["restored"])
+                self.assertTrue(apply_body["requires_relogin"])
+                self.assertEqual(apply_body["total_rows"], 2)
+
+                # Preview rejects backup without an active system_admin
+                no_admin_payload = build_backup_payload(
+                    {"users": [], "user_global_roles": []},
+                    actor_username="nobody",
+                    table_order=["users", "user_global_roles"],
+                )
+                res_no_admin = await client.post(
+                    "/api/v1/admin/backup/restore/preview",
+                    headers={"X-CSRF-Token": "valid-csrf-token"},
+                    files={
+                        "file": (
+                            "no-admin.json.gz",
+                            compress_backup_payload(no_admin_payload),
+                            "application/gzip",
+                        )
+                    },
+                )
+                self.assertEqual(res_no_admin.status_code, 422)
+                self.assertEqual(res_no_admin.json()["detail"], "backup_missing_active_admin")
 
     async def test_non_admin_denied_with_403(self):
         test_app, _ = self._build_test_app(is_admin=False)

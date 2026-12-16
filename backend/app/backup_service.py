@@ -214,3 +214,92 @@ async def export_backup_gzip(db: AsyncSession, actor_username: str) -> tuple[byt
     gz_bytes = compress_backup_payload(payload)
     filename = make_backup_filename(now_utc)
     return gz_bytes, filename, payload
+
+
+MAX_BACKUP_UPLOAD_BYTES = 50 * 1024 * 1024
+INSERT_BATCH_SIZE = 500
+RESET_SHIFT_TYPES_SEQ_SQL = (
+    "SELECT setval("
+    "pg_get_serial_sequence('shift_types', 'id'), "
+    "COALESCE((SELECT MAX(id) FROM shift_types), 1), "
+    "(SELECT COUNT(*) > 0 FROM shift_types)"
+    ")"
+)
+
+
+def validate_backup_has_active_admin(payload: dict[str, Any]) -> None:
+    """Ensure the backup contains at least one active system_admin so restore cannot lock out admins."""
+    tables_data = payload.get("tables") or {}
+    users = tables_data.get("users") or []
+    global_roles = tables_data.get("user_global_roles") or []
+    active_user_ids = {
+        str(row.get("id"))
+        for row in users
+        if isinstance(row, dict) and row.get("id") and row.get("is_active", True)
+    }
+    has_active_admin = any(
+        isinstance(role, dict)
+        and role.get("role_code") == "system_admin"
+        and str(role.get("user_id")) in active_user_ids
+        for role in global_roles
+    )
+    if not has_active_admin:
+        raise ValueError("backup_missing_active_admin")
+
+
+def summarize_backup_payload(payload: dict[str, Any]) -> dict[str, Any]:
+    """Return safe, non-sensitive summary metadata for a verified backup payload."""
+    tables_data: dict[str, list[dict[str, Any]]] = payload.get("tables") or {}
+    backup_table_names = [table.name for table in get_backup_tables()]
+    row_counts = {name: len(tables_data.get(name, [])) for name in backup_table_names}
+    summary_counts = {name: row_counts.get(name, 0) for name in SUMMARY_TABLES}
+    return {
+        "format": payload.get("format"),
+        "created_at": payload.get("created_at"),
+        "created_by": payload.get("created_by"),
+        "checksum_sha256": payload.get("checksum_sha256"),
+        "total_tables": len(backup_table_names),
+        "total_rows": sum(row_counts.values()),
+        "tables": summary_counts,
+        "row_counts": row_counts,
+    }
+
+
+async def restore_backup_replace_all(db: AsyncSession, payload: dict[str, Any]) -> dict[str, Any]:
+    """Atomically replace all database contents with a verified backup payload."""
+    validate_backup_has_active_admin(payload)
+
+    tables_data: dict[str, list[dict[str, Any]]] = payload["tables"]
+    backup_tables = get_backup_tables()
+    restored_counts: dict[str, int] = {}
+
+    if hasattr(db, "in_transaction") and db.in_transaction():
+        await db.rollback()
+
+    bind = db.get_bind() if hasattr(db, "get_bind") else None
+    dialect_name = getattr(getattr(bind, "dialect", None), "name", "")
+
+    async with db.begin():
+        for table in reversed(Base.metadata.sorted_tables):
+            await db.execute(table.delete())
+
+        for table in backup_tables:
+            raw_rows = tables_data.get(table.name, [])
+            if raw_rows:
+                deserialized = [deserialize_row(table, row) for row in raw_rows]
+                for start in range(0, len(deserialized), INSERT_BATCH_SIZE):
+                    batch = deserialized[start : start + INSERT_BATCH_SIZE]
+                    await db.execute(table.insert(), batch)
+            restored_counts[table.name] = len(raw_rows)
+
+        if dialect_name == "postgresql":
+            await db.execute(text(RESET_SHIFT_TYPES_SEQ_SQL))
+
+    return {
+        "restored": True,
+        "total_tables": len(restored_counts),
+        "total_rows": sum(restored_counts.values()),
+        "row_counts": restored_counts,
+        "checksum_sha256": payload["checksum_sha256"],
+        "requires_relogin": True,
+    }
