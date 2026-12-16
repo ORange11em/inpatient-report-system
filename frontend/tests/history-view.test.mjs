@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { historyRange, historyStatus, olderPending, entryFormHref, entryAccess, historyConfirmAllPath, historyStatusCountsPath, groupEntriesByDate } from "../lib/history-view.mjs";
+import { clearHistoryPeriod, historyPeriodKey, historyRange, historyStatus, loadHistoryPeriod, olderPending, saveHistoryPeriod, entryFormHref, entryAccess, historyConfirmAllPath, historyStatusCountsPath, groupEntriesByDate } from "../lib/history-view.mjs";
 test("แก้ไขใช้หอ วัน ISO และ primary key เวรของรายการ ไม่ใช้ค่าปัจจุบัน", () => {
   const url = new URL(entryFormHref({ ward_id: "example-b", service_date: "2026-10-31", shift_type_id: 73 }), "http://localhost");
   assert.equal(url.pathname, "/entries");
@@ -57,3 +57,32 @@ test("รายการค้างข้ามปีคงหอและเ�
   const older = olderPending(scope, "2026-01-02");
   assert.equal(historyConfirmAllPath(older), "/entries/confirm-all?ward_id=a&date_to=2025-12-31&shift_type_id=2");
 });
+
+test("จำช่วงเวลาที่เลือกร่วมกันระหว่างหน้าตรวจสอบและหน้ารอยืนยัน และล้างเมื่อรีเซ็ต", () => {
+  const store = new Map();
+  const storage = {
+    getItem: key => (store.has(key) ? store.get(key) : null),
+    setItem: (key, value) => store.set(key, value),
+    removeItem: key => store.delete(key),
+  };
+  const day = "2026-12-16";
+  const todayFilter = { ...historyRange("today", day), customDates: true };
+  assert.equal(historyPeriodKey(todayFilter, day), "today");
+  saveHistoryPeriod(todayFilter, storage, day);
+  assert.deepEqual(loadHistoryPeriod(storage, "2026-12-17"), {
+    date_from: "2026-12-17",
+    date_to: "2026-12-17",
+    customDates: true,
+  });
+
+  saveHistoryPeriod({ date_from: "2026-11-01", date_to: "2026-11-10", customDates: true }, storage, day);
+  assert.deepEqual(loadHistoryPeriod(storage, day), {
+    date_from: "2026-11-01",
+    date_to: "2026-11-10",
+    customDates: true,
+  });
+
+  clearHistoryPeriod(storage);
+  assert.equal(loadHistoryPeriod(storage, day), null);
+});
+

@@ -10,7 +10,7 @@ import { apiRequest, getErrorMessage } from "@/lib/api";
 import { Button, Card, ConfirmDialog, DateRangePicker, EmptyState, ErrorState, FilterBar, InfoCallout, PageHeader, Select, Skeleton, Toast } from "@/components/ui";
 import { HistoryResults } from "@/components/history/HistoryResults";
 import { HistoryActionDialog, HistoryEntryDialog } from "@/components/history/HistoryEntryDialog";
-import { historyConfirmAllPath, historyStatusCountsPath, historyRange, historyStatus, olderPending } from "@/lib/history-view.mjs";
+import { clearHistoryPeriod, historyConfirmAllPath, historyStatusCountsPath, historyRange, historyStatus, loadHistoryPeriod, olderPending, saveHistoryPeriod } from "@/lib/history-view.mjs";
 import "@/styles/history.css";
 
 const pageSize = 50;
@@ -104,9 +104,12 @@ function HistoryWorkspace() {
     if (shift && /^[1-9]\d*$/.test(shift) && Number(shift) <= 2147483647) initial.shift_type_id = shift;
     if (query.has("date_from") || query.has("date_to")) {
       Object.assign(initial, historyRange("all"), { customDates: true });
-    }
-    for (const key of ["date_from", "date_to"]) {
-      if (query.has(key) && (query.get(key) === "" || parseISODate(query.get(key)))) initial[key] = query.get(key);
+      for (const key of ["date_from", "date_to"]) {
+        if (query.has(key) && (query.get(key) === "" || parseISODate(query.get(key)))) initial[key] = query.get(key);
+      }
+    } else {
+      const savedPeriod = loadHistoryPeriod();
+      if (savedPeriod) Object.assign(initial, savedPeriod);
     }
     setPendingView(pending);
     setFilters(initial);
@@ -164,9 +167,10 @@ function HistoryWorkspace() {
     }
   }
 
-  function apply(next = filters) {
+  function apply(next = filters, { rememberPeriod = true } = {}) {
     if (busy) return;
     if (next.date_from && next.date_to && next.date_from > next.date_to) { setError("วันสิ้นสุดต้องไม่อยู่ก่อนวันเริ่มต้น กรุณาตรวจสอบช่วงวันที่"); return; }
+    if (rememberPeriod && next.customDates) saveHistoryPeriod(next);
     setFilters(next); setPendingView(next.status === "unconfirmed"); setNotice("");
     const url = new URL(window.location.href);
     const previous = url.search;
@@ -181,7 +185,10 @@ function HistoryWorkspace() {
     if (url.search === previous) load(next, 0);
     else window.history.replaceState(null, "", url.pathname + url.search + url.hash);
   }
-  const reset = () => apply(defaults(pendingView));
+  const reset = () => {
+    clearHistoryPeriod();
+    apply(defaults(pendingView), { rememberPeriod: false });
+  };
   const chips = applied ? [
     ...(applied.ward_id ? [{ label: wards.find(ward => ward.id === applied.ward_id)?.name || "หอผู้ป่วยที่เลือก", onRemove: () => apply({ ...applied, ward_id: "" }) }] : []),
     ...(applied.shift_type_id ? [{ label: shifts.find(shift => String(shift.id) === applied.shift_type_id)?.display_name || "เวรที่เลือก", onRemove: () => apply({ ...applied, shift_type_id: "" }) }] : []),
@@ -221,7 +228,7 @@ function HistoryWorkspace() {
       {backlog?.count > 0 && <InfoCallout tone="warning" title={`ค้างยืนยันก่อนเดือนนี้ ${formatThaiNumber(backlog.count)} รายการ`}>
         <div className="history-backlog">
           <span>ตามหอและเวรที่ค้นหา ถึง {formatThaiDate(backlog.filters.date_to)}</span>
-          <Button variant="secondary" disabled={changed} onClick={() => apply(backlog.filters)}>ดูรายการค้างก่อนเดือนนี้</Button>
+          <Button variant="secondary" disabled={changed} onClick={() => apply(backlog.filters, { rememberPeriod: false })}>ดูรายการค้างก่อนเดือนนี้</Button>
         </div>
       </InfoCallout>}
       <p className="ui-field-hint" role="status">{countsFailed ? "โหลดจำนวนรายการไม่สำเร็จ กดค้นหารายการเพื่อลองอีกครั้ง" : counts ? (applied.customDates ? "ทุกสถานะใช้ช่วงวันที่ที่เลือก" : "ทั้งหมดและยืนยันแล้วแสดงเฉพาะเดือนนี้ · รอยืนยันรวมทุกเดือน") : "กำลังนับจำนวนรายการ…"}</p>
