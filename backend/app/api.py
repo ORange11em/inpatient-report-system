@@ -180,6 +180,16 @@ async def save_specialties(db: AsyncSession, entry_id: UUID, items: list[Special
             db.add(SpecialtyCount(entry_id=entry_id, **item.model_dump()))
 
 
+async def serialize_user(db: AsyncSession, user: User) -> UserOut:
+    return UserOut(
+        id=user.id,
+        username=user.username,
+        full_name=getattr(user, "full_name", None),
+        is_active=user.is_active,
+        is_admin=await is_system_admin(db, user.id),
+    )
+
+
 @router.post("/auth/login", response_model=LoginOut)
 async def login(
     payload: LoginRequest,
@@ -215,7 +225,7 @@ async def login(
     )
     response.headers["Cache-Control"] = "no-store"
     response.headers["X-CSRF-Token"] = csrf
-    return LoginOut(user=UserOut(id=user.id, username=user.username, full_name=getattr(user, "full_name", None), is_active=user.is_active))
+    return LoginOut(user=await serialize_user(db, user))
 
 
 @router.post("/auth/logout", status_code=204, dependencies=[Depends(require_csrf)])
@@ -252,13 +262,7 @@ async def csrf_token(
 @router.get("/auth/me", response_model=UserOut)
 async def me(current: Annotated[tuple[User, AuthSession], Depends(get_current)], db: Annotated[AsyncSession, Depends(get_db_session)]):
     user, _ = current
-    return UserOut(
-        id=user.id,
-        username=user.username,
-        full_name=getattr(user, "full_name", None),
-        is_active=user.is_active,
-        is_admin=await is_system_admin(db, user.id),
-    )
+    return await serialize_user(db, user)
 
 
 @router.post("/auth/change-password", status_code=204, dependencies=[Depends(require_csrf)])
@@ -363,7 +367,7 @@ async def create_user(
         await db.rollback()
         raise HTTPException(status_code=409, detail="username_or_role_already_exists")
     await db.refresh(user)
-    return UserOut(id=user.id, username=user.username, full_name=getattr(user, "full_name", None), is_active=user.is_active)
+    return await serialize_user(db, user)
 
 
 @router.patch("/admin/users/{user_id}", response_model=AdminUserOut, dependencies=[Depends(require_csrf)])
@@ -615,9 +619,9 @@ async def add_capacity(
     ward_id: UUID,
     payload: CapacityCreate,
     db: Annotated[AsyncSession, Depends(get_db_session)],
-    current: Annotated[tuple[User, AuthSession], Depends(get_current)],
+    admin_user: Annotated[User, Depends(require_admin)],
 ):
-    await lock_active_ward_for_write(db, current[0].id, ward_id)
+    await lock_active_ward_for_write(db, admin_user.id, ward_id)
     if payload.effective_to and payload.effective_to < payload.effective_from:
         raise HTTPException(status_code=422, detail="capacity_date_order_invalid")
     query = select(WardCapacityHistory).where(WardCapacityHistory.ward_id == ward_id)
@@ -632,7 +636,7 @@ async def add_capacity(
         effective_from=payload.effective_from,
         effective_to=payload.effective_to,
         bed_count=payload.bed_count,
-        created_by=current[0].id,
+        created_by=admin_user.id,
     )
     db.add(item)
     await db.commit()
@@ -906,6 +910,22 @@ async def confirm_all_entries(
 ):
     """Preview eligible rows, then confirm only the reviewed IDs and versions."""
     user = current[0]
+    admin = await is_system_admin(db, user.id)
+    if ward_id is not None:
+        await ensure_ward_write(db, user.id, ward_id)
+    elif not admin:
+        has_writable_ward = await db.scalar(
+            select(UserWardRole.ward_id)
+            .join(Ward, UserWardRole.ward_id == Ward.id)
+            .where(
+                Ward.is_active.is_(True),
+                UserWardRole.user_id == user.id,
+                UserWardRole.role_code == "ward_recorder",
+            )
+            .limit(1)
+        )
+        if has_writable_ward is None:
+            raise HTTPException(status_code=403, detail="ward_write_denied")
     query = await scope_entry_history(
         select(DailyEntry.id, DailyEntry.version, DailyEntry.ward_id)
         .join(Ward, DailyEntry.ward_id == Ward.id)
@@ -913,7 +933,7 @@ async def confirm_all_entries(
         .order_by(DailyEntry.id),
         db, user, ward_id, date_from, date_to, shift_type_id,
     )
-    if not await is_system_admin(db, user.id):
+    if not admin:
         writable = select(UserWardRole.ward_id).where(
             UserWardRole.user_id == user.id, UserWardRole.role_code == "ward_recorder"
         )
@@ -1165,6 +1185,7 @@ async def occupancy_report(
             fiscal_year=OccupancyYearSummaryOut(**total_summary.to_dict()),
             previous_fiscal_year=OccupancyYearSummaryOut(**prev_total_summary.to_dict()),
         ),
+        has_data=bool(wards) and len(entries) > 0,
     )
 
 

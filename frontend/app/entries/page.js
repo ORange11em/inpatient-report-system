@@ -286,7 +286,7 @@ export default function EntriesPage() {
 
   return <AppShell><EntryLayout>
     <PageHeader title="บันทึกข้อมูลประจำวัน" description={context ? undefined : "เลือกบริบท แล้วกรอกข้อมูลแยกตามกลุ่มในแบบรายงาน"} />
-    <EntryContextBar {...{ wards, shifts, selection, busy, satisfactionHref, shiftStatuses }} select={editing.changeSelection} open={editing.openForm} resetToken={editing.resetToken} requestToken={contextRequest} hasContext={Boolean(context)} />
+    {wards.length > 0 && <EntryContextBar {...{ wards, shifts, selection, busy, satisfactionHref, shiftStatuses }} select={editing.changeSelection} open={editing.openForm} resetToken={editing.resetToken} requestToken={contextRequest} hasContext={Boolean(context)} />}
     {!busy && !error && !wards.length && <Card><EmptyState title="ยังไม่มีหอผู้ป่วยที่ได้รับสิทธิ์" description="ติดต่อผู้ดูแลระบบเพื่อกำหนดหอผู้ป่วยให้บัญชีนี้" /></Card>}
     {!busy && !error && wards.length > 0 && !shifts.some(s => s.is_active) && <InfoCallout tone="warning" title="ยังไม่มีเวรที่เปิดใช้งาน">ติดต่อผู้ดูแลระบบเพื่อตรวจสอบข้อมูลเวร</InfoCallout>}
     {error && <div role="alert" id="entry-error" tabIndex={-1} ref={editing.errorRef}><InfoCallout tone="danger" title="ทำรายการไม่สำเร็จ">{error}</InfoCallout></div>}

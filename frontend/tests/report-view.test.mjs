@@ -240,3 +240,16 @@ test("R08 ร้อยละไม่คูณซ้ำและ XML คงช�
   assert.match(xml, /สูตรชั่วคราว/);
   assert.equal(occupancyDelta(ward.fiscal_year, ward.previous_fiscal_year), null);
 });
+
+test("reportHasData ยึดฟิลด์ has_data จาก API ก่อน fallback เพื่อกันตารางเลขศูนย์หรือหอว่าง", () => {
+  assert.equal(reportHasData({ kind: "skill-mix", has_data: false, rows: [["หอ ก", 0, 0], ["รวมทุกหอที่เลือก", 0, 0]] }), false);
+  assert.equal(reportHasData({ kind: "nursing-hours", has_data: false, rows: [["หอ ก", 0, 0]] }), false);
+  assert.equal(reportHasData({ kind: "turnover", has_data: false, rows: [["หอ ก", null, 0, 0, 0], ["รวมทุกหอที่เลือก", null, 0, 0, 0]] }), false);
+  assert.equal(reportHasData({ kind: "productivity", has_data: false, rows: [["หอ ก", 0, 0]] }), false);
+  assert.equal(reportHasData({ kind: "pressure-detail", has_data: false, rows: [["หอ ก", "2026-11-01", null, null, null, "ยังไม่บันทึก"]] }), false);
+  assert.equal(reportHasData({ kind: "occupancy", occupancy: { has_data: false, wards: [{}] } }), false);
+  assert.equal(reportHasData({ kind: "occupancy", has_data: false, occupancy: { has_data: false, wards: [{}] } }), false);
+  assert.equal(reportHasData({ kind: "occupancy", has_data: true, occupancy: { has_data: true, wards: [{}] } }), true);
+  assert.equal(reportHasData({ kind: "skill-mix", has_data: true, rows: [["หอ ก", 0, 0]] }), true);
+});
+

@@ -586,3 +586,4 @@ class OccupancyReportOut(BaseModel):
     months: list[str]
     wards: list[OccupancyWardOut]
     total: OccupancyTotalOut
+    has_data: bool = False

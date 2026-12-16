@@ -10,7 +10,7 @@ import "@/styles/home.css";
 
 const blank = {title:"", body:"", published:false};
 export default function HomePage() {
-  const {user, csrfToken} = useAuth();
+  const {user, csrfToken, status} = useAuth();
   const [news, setNews] = useState([]);
   const [newsQuery, setNewsQuery] = useState("");
   const [draft, setDraft] = useState(null);
@@ -21,9 +21,15 @@ export default function HomePage() {
   const [notice, setNotice] = useState("");
   const [newsRetry, setNewsRetry] = useState(0);
   useEffect(() => {
+    if (status !== "authenticated") return;
+    let active = true;
     setLoading(true); setError("");
-    apiRequest("/news").then(setNews).catch(e => setError(getErrorMessage(e))).finally(() => setLoading(false));
-  }, [newsRetry]);
+    apiRequest("/news")
+      .then(items => { if (active) setNews(items); })
+      .catch(e => { if (active) setError(getErrorMessage(e)); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [status, newsRetry]);
   async function save(event) {
     event.preventDefault(); setBusy(true); setError("");
     const {title,body,published} = draft;

@@ -256,11 +256,19 @@ def fiscal_report(kind, records, shifts, wards, year):
         by_ward[r.ward_id].append(r)
     for ward in wards.values():
         append(ward.name, by_ward[ward.id], ward.id)
-    append("รวมทุกหอที่เลือก", records)
+    if wards:
+        append("รวมทุกหอที่เลือก", records)
     columns = ["หอผู้ป่วย", *[f"{m:02}/{y+543}" for y,m in months], "เฉลี่ยปี" if kind == "los" else "รวมปี"]
     if kind == "turnover":
         columns.extend(["รวมปีก่อน", "เฉลี่ยต่อเดือนปีก่อน"])
     result = table(columns, rows)
+    displayed_months = set(months) | (set(previous) if kind == "turnover" else set())
+    result["has_data"] = bool(wards) and any(
+        r.ward_id in wards
+        and ((r.reporting_month if kind == "readmission" else r.service_date).year,
+             (r.reporting_month if kind == "readmission" else r.service_date).month) in displayed_months
+        for r in records
+    )
     if kind in INDICATOR_FIELDS:
         result["indicator_rows"] = indicator_rows
     return result
@@ -297,7 +305,9 @@ def productivity_report(entries, shifts, wards, start, channel="screen"):
             row.append(value(counts, daily_weights))
         row.append(value(month, monthly_weights))
         rows.append(row)
-    return table(["หอผู้ป่วย", *map(str, days), "รวมเดือน (%)"], rows)
+    result = table(["หอผู้ป่วย", *map(str, days), "รวมเดือน (%)"], rows)
+    result["has_data"] = bool(wards) and any(entry.ward_id in wards for entry in entries)
+    return result
 
 
 async def specialty_report(db, entries, shifts, wards, start, end):
@@ -398,9 +408,15 @@ async def build_report(db, kind, wards, selected, through, shift_id, status, cha
             cases, risk = sum(r.stage2_4_cases for r in records), sum(r.at_risk_patient_days for r in records)
             rows.append(["รวมทุกหอที่เลือก", "รวมเดือน", cases if records else None, risk if records else None,
                          rate(cases * 1000, risk) if records else None, "รวมเดือน"])
-        return table(["หอผู้ป่วย","วันที่","จำนวนครั้งระดับ 2–4","วันนอนผู้ป่วยเสี่ยง","อัตราต่อ 1,000 วันนอน","สถานะข้อมูล"], rows)
+        result = table(["หอผู้ป่วย","วันที่","จำนวนครั้งระดับ 2–4","วันนอนผู้ป่วยเสี่ยง","อัตราต่อ 1,000 วันนอน","สถานะข้อมูล"], rows)
+        result["has_data"] = bool(wards) and bool(records)
+        return result
     if kind == "productivity":
         return productivity_report(records, shifts, wards, start, channel)
     if kind == "specialty":
-        return await specialty_report(db, records, shifts, wards, start, end)
-    return census_report(kind, records, shifts, wards, start, end, channel)
+        result = await specialty_report(db, records, shifts, wards, start, end)
+        result["has_data"] = bool(wards) and bool(records)
+        return result
+    result = census_report(kind, records, shifts, wards, start, end, channel)
+    result["has_data"] = bool(wards) and bool(records)
+    return result

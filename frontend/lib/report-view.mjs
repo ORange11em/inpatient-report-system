@@ -21,7 +21,11 @@ export const bedReportNotes = {
 };
 export function reportHasData(result) {
   if (!result) return false;
-  if (result.kind === "occupancy") return Boolean(result.occupancy?.wards.length);
+  if (typeof result.has_data === "boolean") return result.has_data;
+  if (result.kind === "occupancy") {
+    if (typeof result.occupancy?.has_data === "boolean") return result.occupancy.has_data;
+    return Boolean(result.occupancy?.wards.length);
+  }
   if (result.kind === "turnover" && result.rows.length < 2) return false;
   if (result.kind === "pressure-detail") return result.rows.length > 0;
   if (result.indicator_rows) return result.indicator_rows.some(row => row.counts.some(cell => cell !== null));

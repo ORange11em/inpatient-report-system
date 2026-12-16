@@ -141,7 +141,9 @@ export function ReportViewer({ initialKind = "daily" }) {
         new URLSearchParams({ fiscal_year_end: String(year - 543), status })) :
         await apiRequest("/reports/summary/" + kind + "?" + params);
       if (id !== requestId.current) return;
-      const data = kind === "occupancy" ? occupancyTable(response) : response;
+      const data = kind === "occupancy"
+        ? { ...occupancyTable(response), ...(typeof response.has_data === "boolean" ? { has_data: response.has_data } : {}) }
+        : response;
       let channels;
       if (["daily", "monthly", "census-month", "productivity"].includes(kind)) {
         const [print, excel] = await Promise.all(["print", "excel"].map(channel =>
