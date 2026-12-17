@@ -237,7 +237,8 @@ test("R08 ร้อยละไม่คูณซ้ำและ XML คงช�
   assert.match(xml, /ss:Type="Number">110</);
   assert.match(xml, /ss:Type="String">89\/90 เวร</);
   assert.doesNotMatch(xml, /99\.99|7500/);
-  assert.match(xml, /สูตรชั่วคราว/);
+  assert.match(xml, /จำนวนวันปฏิทิน/);
+  assert.doesNotMatch(xml, /สูตรชั่วคราว|รายงานเดิม/);
   assert.equal(occupancyDelta(ward.fiscal_year, ward.previous_fiscal_year), null);
 });
 

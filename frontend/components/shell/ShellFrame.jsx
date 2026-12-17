@@ -140,6 +140,6 @@ export function ShellFrame({ children, user, csrfToken = "", pathname = "/", sea
         {passwordSuccess && <InfoCallout tone="success" title="สำเร็จ">{passwordSuccess}</InfoCallout>}
       </form>
     </Dialog>
-    <Dialog open={connectionOpen} onClose={() => setConnectionOpen(false)} title="สถานะการเชื่อมต่อ"><p>{statusText}</p><p>ตรวจสอบล่าสุด {lastSync ? formatThaiTime(lastSync) : "ยังไม่มีการเชื่อมต่อสำเร็จ"}</p><p className="ui-field-hint">อ้างอิงการโหลดรายชื่อหอผู้ป่วยและจำนวนรายการรอยืนยัน ไม่ใช่เวลาที่ข้อมูลทุกส่วนถูกปรับปรุง</p><Button variant="secondary" icon="refresh" onClick={() => { setConnectionOpen(false); onRetry(); }}>ลองเชื่อมต่อใหม่</Button></Dialog>
+    <Dialog open={connectionOpen} onClose={() => setConnectionOpen(false)} title="สถานะการเชื่อมต่อ"><p>{statusText}</p><p>ตรวจสอบล่าสุด {lastSync ? formatThaiTime(lastSync) : "ยังไม่มีการเชื่อมต่อสำเร็จ"}</p><Button variant="secondary" icon="refresh" onClick={() => { setConnectionOpen(false); onRetry(); }}>ลองเชื่อมต่อใหม่</Button></Dialog>
   </div>;
 }

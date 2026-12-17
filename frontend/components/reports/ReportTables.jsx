@@ -40,7 +40,7 @@ export function OccupancyReport({ report, wards = [] }) {
   const mobile = useMobile(), [view, setView] = useState("cards");
   const total = { ...report.total, ward_id: "total", name: "รวมทุกหอที่มีสิทธิ์" };
   const cells = ward => <><th scope="row"><WardNameLabel name={ward.name} wards={wards} /></th>{ward.months.map(month => <td key={month.month}><OccupancyCell item={month} /></td>)}<td><OccupancyCell item={ward.fiscal_year} annual /></td><td><OccupancyCell item={ward.previous_fiscal_year} annual /></td><td><Delta current={ward.fiscal_year} previous={ward.previous_fiscal_year} /></td></>;
-  return <div className="occupancy-report"><InfoCallout tone="warning" title="สูตรรายเดือนชั่วคราว">{bedReportNotes.occupancy} ผลรวมอาจต่างจากรายงานเดิมเมื่อจำนวนเตียงเปลี่ยน</InfoCallout><CompletenessLegend />
+  return <div className="occupancy-report"><CompletenessLegend />
     {mobile && <ViewToggle {...{ view, setView }} />}
     {mobile && view === "cards" ? <div className="ui-record-cards">{report.wards.map(ward => <OccupancyWardCard ward={ward} key={ward.ward_id} />)}<OccupancyWardCard ward={total} /></div> :
       <TableScroll label="อัตราการครองเตียง เลื่อนดูเดือนเพิ่มเติมได้"><table className="ui-table occupancy-table"><caption className="ui-sr-only">อัตราการครองเตียงรายหอและยอดรวมตามบริการ</caption><colgroup><col className="occupancy-ward-col" />{Array.from({ length: 15 }, (_, i) => <col key={i} />)}</colgroup><thead><tr><th scope="col">หอผู้ป่วย</th>{report.months.map(month => <th scope="col" key={month}>{formatThaiMonth(month, { short: true, shortYear: true })}</th>)}<th scope="col">เฉลี่ยปี (%)</th><th scope="col">เฉลี่ยปีก่อน (%)</th><th scope="col">ส่วนต่าง</th></tr></thead><tbody>{report.wards.map(ward => <tr key={ward.ward_id}>{cells(ward)}</tr>)}</tbody><tfoot><tr>{cells(total)}</tr></tfoot></table></TableScroll>}
@@ -98,7 +98,7 @@ export function DailyReportOverview({ summary, error }) {
   </div>;
 }
 export function PrintHeader({ result, username, printedAt, part }) {
-  return <div className="report-print-header"><strong>{REPORT_ORGANIZATION}</strong><h2>{result.title}{part && <span> · {part}</span>}</h2><p>{result.period} · {result.scope} · {result.statusText}</p><p>ผู้พิมพ์: {username} · พิมพ์เมื่อ {reportTimestamp(printedAt)} · เรียกดูข้อมูล ณ {reportTimestamp(result.loadedAt)}</p>{result.kind === "daily-all" && <><p>แพทย์เวร ..............................................................</p><p>พยาบาลเวรตรวจการ ..................................................</p></>}{bedReportNotes[result.kind] && <p>{bedReportNotes[result.kind]}</p>}{result.kind === "occupancy" && <p>ตัวเลขที่มี / = เวรที่บันทึก / เวรที่ต้องมี · — = ไม่มีค่าร้อยละ</p>}</div>;
+  return <div className="report-print-header"><strong>{REPORT_ORGANIZATION}</strong><h2>{result.title}{part && <span> · {part}</span>}</h2><p>{result.period} · {result.scope} · {result.statusText}</p><p>ผู้พิมพ์: {username} · พิมพ์เมื่อ {reportTimestamp(printedAt)} · เรียกดูข้อมูล ณ {reportTimestamp(result.loadedAt)}</p>{result.kind === "daily-all" && <><p>แพทย์เวร ..............................................................</p><p>พยาบาลเวรตรวจการ ..................................................</p></>}{result.kind === "occupancy" && <p>ตัวเลขที่มี / = เวรที่บันทึก / เวรที่ต้องมี · — = ไม่มีค่าร้อยละ</p>}</div>;
 }
 export function ReportPrint({ result, username, printedAt }) {
   const occupancyRows = result.occupancy && [...result.occupancy.wards, result.occupancy.total];
