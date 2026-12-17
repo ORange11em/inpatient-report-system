@@ -94,3 +94,7 @@ export function summarizeUserRoles(user, wardMap = new Map()) {
     wardItems,
   };
 }
+
+export function requiresWardAssignment({ globalRole = "", isActive = true } = {}) {
+  return Boolean(isActive) && globalRole !== "system_admin";
+}
