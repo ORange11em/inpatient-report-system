@@ -36,14 +36,8 @@ jobs:
           rm -f ../inpatient-docker-bundle.tar
           cp docker-compose.yml inpatient-server-kit/docker-compose.yml
           cp .env.server.example inpatient-server-kit/.env.server.example
-          cp DEPLOYMENT_DOCKER_TH.md inpatient-server-kit/DEPLOYMENT_DOCKER_TH.md
           cp scripts/server_start.sh inpatient-server-kit/start.sh
           chmod +x inpatient-server-kit/start.sh
-          (
-            cd inpatient-server-kit
-            sha256sum inpatient-docker-bundle.tar.gz docker-compose.yml .env.server.example start.sh > SHA256SUMS.txt
-            cat SHA256SUMS.txt
-          )
           zip -0 -r release-assets/inpatient-server-kit.zip inpatient-server-kit
           ls -lh release-assets/inpatient-server-kit.zip
 
@@ -58,13 +52,11 @@ jobs:
 
           ดาวน์โหลดเพียงไฟล์เดียว: **`inpatient-server-kit.zip`** (ประกอบด้วยโปรแกรมเปล่าและอิมเมจฐานข้อมูลเปล่า ไม่มีข้อมูลผู้ป่วยหรือรหัสผ่านใด ๆ)
 
-          ### สิ่งที่อยู่ข้างใน `inpatient-server-kit.zip`
+          ### สิ่งที่อยู่ข้างใน `inpatient-server-kit.zip` (เฉพาะไฟล์จำเป็น 4 ไฟล์)
           - `start.sh` — สคริปต์เปิดระบบอัตโนมัติ (สุ่มรหัสผ่านฐานข้อมูลลง `.env` ให้เอง + โหลด Image + สั่ง `docker compose up -d`)
           - `inpatient-docker-bundle.tar.gz` — Docker Image รวมหน้าเว็บ + หลังบ้าน (`inpatient-web:latest`) และฐานข้อมูล (`postgres:17-alpine`)
           - `docker-compose.yml` — ไฟล์เปิดระบบ (ค่าเริ่มต้นพอร์ต `7004`)
           - `.env.server.example` — ไฟล์แม่แบบตั้งค่า
-          - `DEPLOYMENT_DOCKER_TH.md` — คู่มือติดตั้งฉบับเต็ม
-          - `SHA256SUMS.txt` — ค่าตรวจสอบความสมบูรณ์ของไฟล์
 
           ### วิธีติดตั้งบนเซิร์ฟเวอร์ (ไม่ต้องแก้ไฟล์ `.env` เอง)
           ```bash

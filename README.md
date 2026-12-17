@@ -19,7 +19,7 @@
 
 > **[⬇ ดาวน์โหลด inpatient-server-kit.zip (รุ่นล่าสุด)](https://github.com/ORange11em/inpatient-report-system/releases/latest/download/inpatient-server-kit.zip)** · [ดูทุกเวอร์ชัน (Releases)](https://github.com/ORange11em/inpatient-report-system/releases)
 
-ข้างในไฟล์ `.zip` รวมครบทุกอย่างไว้แล้ว: `start.sh`, `inpatient-docker-bundle.tar.gz` (`inpatient-web:latest` + `postgres:17-alpine`), `docker-compose.yml`, `.env.server.example`, `DEPLOYMENT_DOCKER_TH.md` และ `SHA256SUMS.txt`
+ข้างในไฟล์ `.zip` มีเฉพาะไฟล์จำเป็น 4 ไฟล์: `start.sh`, `inpatient-docker-bundle.tar.gz` (`inpatient-web:latest` + `postgres:17-alpine`), `docker-compose.yml` และ `.env.server.example`
 
 ### คำสั่งเปิดใช้งานด่วนบนเซิร์ฟเวอร์ (ไม่ต้องแก้ไฟล์ `.env` เอง)
 
