@@ -25,7 +25,7 @@ npm run build
 | [styles/tokens.css](../frontend/styles/tokens.css) | สี semantic, typography, spacing, radius, shadow, ขนาด controls/layout และ aliases CSS variables เดิม |
 | [styles/foundation.css](../frontend/styles/foundation.css) | รูปแบบ shared components, responsive/container queries, focus, reduced motion และ safe area |
 | [app/globals.css](../frontend/app/globals.css) | ใช้ไฟล์ tokens แทน root สีเดิม ปรับฟอนต์/ขนาดเนื้อหา/หัวข้อเป็น tokens; CSS เฉพาะหน้าเดิมยังเก็บไว้เพื่อย้ายทีละเฟส |
-| [app/layout.js](../frontend/app/layout.js) | โหลด Sarabun 4 น้ำหนักผ่าน next/font/google และ foundation CSS; AuthProvider เดิมไม่เปลี่ยน |
+| [app/layout.js](../frontend/app/layout.js) | โหลด Sarabun 4 น้ำหนักจาก @fontsource/sarabun ในเครื่อง พร้อม foundation CSS และ AuthProvider เดิม |
 | [lib/thai-date.mjs](../frontend/lib/thai-date.mjs) | util วันที่ date-only, พ.ศ./ค.ศ., ช่วงวัน, เวลา Asia/Bangkok, ตัวเลข และปีงบประมาณ |
 | [components/ui/index.js](../frontend/components/ui/index.js) | จุด import shared components ทั้งชุด |
 | [Icon.jsx](../frontend/components/ui/Icon.jsx) | ไอคอน SVG กลาง 17 สัญลักษณ์ มี decorative/labelled mode โดยไม่เพิ่ม dependency |

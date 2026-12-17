@@ -12,7 +12,7 @@ The importer reads a normalized, read-only CSV copy for data_all. It never reads
 
 ## CSV mapping
 
-The CSV is a normalized export staging contract, not a direct dump of the old SQL. Required columns are ward, idate, wage_type_id, amount_bed and the PT/NB, patient_type1–5 and staff counter fields in the template.
+Use a CSV export. The reader accepts either the 18 PHP suffix headers such as on_pt and move_b_nb or their normalized forms pt_on and nb_move_b. Required columns are ward, idate, wage_type_id, amount_bed and the PT/NB, patient_type1–5 and staff counter fields in the template.
 
 - ward maps through wards.legacy_code.
 - idate must be a valid Gregorian YYYY-MM-DD.
@@ -32,7 +32,7 @@ dump SQL ที่ได้รับไม่มีแถวใช้งาน�
 
 - `data_split_patient -> specialty_counts`: นำเข้าเฉพาะเวรบ่าย (`legacy_shift_id = 3`) 13 สาขา × ห้องสามัญ (`_n`) / ห้องพิเศษ (`_s`) รวม 26 ช่อง ต้องมีรายการเวรบ่ายของหอและวันนั้นอยู่แล้ว ห้ามเติม 0 แทนค่าว่าง (`blank_specialty_count_field`)
 - `pressure -> pressure_daily`: จับคู่หอและวันที่ (`ward`, `idate`) คงความต่างระหว่างเลข `0` (รวมกรณี `0/0`) กับค่าว่าง (`blank_pressure_field`)
-- `readmit -> readmission_monthly`: จับคู่หอและเดือนรายงาน `month1` (`YYYY-MM` -> วันแรกของเดือน) คง `idate` เดิมไว้เป็น provenance ใน `updated_at` (หากไม่มี `idate` จะบันทึก `readmit_idate_missing` ลง `legacy_import_issues`) และห้ามเติม 0 แทนค่าว่าง (`blank_readmit_field`)
+- `readmit -> readmission_monthly`: จับคู่หอและเดือนรายงาน `month1` (`YYYY-MM` -> วันแรกของเดือน) คง `idate` ใน `legacy_service_date` หลัง Alembic 0009 แยกจาก `updated_at` ที่อาจเปลี่ยนเมื่อแก้ข้อมูล (หากไม่มี `idate` จะบันทึก `readmit_idate_missing` ลง `legacy_import_issues`) และห้ามเติม 0 แทนค่าว่าง (`blank_readmit_field`)
 - `tb_news -> announcements`: จับคู่ `id` เดิมใน `legacy_key_map` แปลงสถานะ `1 -> published=true`, `0 -> published=false` จับคู่ `user_update` ผ่าน `--account-map` (`legacy_account_id,target_username`) เท่านั้น ห้ามย้ายรหัสผ่านจาก `account` และห้ามใช้ `--actor-username` ปลอมเป็นผู้ประกาศข่าวเดิม หากไม่มีผู้ประกาศหรือจับคู่ไม่ได้จะเก็บ `publisher_username = NULL` พร้อมบันทึก `news_publisher_missing` หรือ `legacy_account_unmapped` ลง `legacy_import_issues`
 
 ตัวอย่างคำสั่ง dry-run, apply และ reconcile:
@@ -74,7 +74,7 @@ From PowerShell in new-system/backend, set DATABASE_URL to a local development P
 
     .\.venv\Scripts\python.exe -m app.cli.import_legacy --source C:\path\to\copy\data_all.csv
 
-Review the JSON summary. To write only to the local development database (optionally passing `--account-map` to map `user_update` to `created_by`/`updated_by` and preserve `last_date` as `updated_at`):
+Review the JSON summary. To write only to the local development database (optionally passing `--account-map` to map `user_update` to `created_by`/`updated_by` and preserve `last_date` in `legacy_updated_at` and initialize `updated_at` for backward compatibility):
 
     .\.venv\Scripts\python.exe -m app.cli.import_legacy --source C:\path\to\copy\data_all.csv --account-map C:\path\to\copy\account-map.csv --apply --actor-username <admin-username>
 
@@ -86,4 +86,25 @@ Apply mode prints a migration_batch_id. After import, compare using the same unc
 
     .\.venv\Scripts\python.exe -m app.cli.reconcile_legacy --source C:\path\to\copy\data_all.csv --batch-id <migration-batch-uuid>
 
-Reconciliation ของ `data_all` เป็น read-only และใช้ guard development/test + loopback เช่นเดิม ตรวจ checksum เดียวกับ batch แล้วรายงานจำนวนแถว ยอดรวม และฟิลด์ต่างโดยไม่พิมพ์ค่ารายแถว ส่วน `data_confirm` คืนจำนวนและ reason code จากเครื่องมือนำเข้าและเก็บข้อยกเว้นไว้ในฐานทดสอบ; ยังไม่มี CLI reconciliation แยกเพื่อตรวจยอดเหตุการณ์ทางบัญชีแบบรายงาน
+## วิธีตรวจรับ Phase 11
+
+ใช้เฉพาะฐานทดสอบแยกบน loopback ไม่มี query parameters ใน URL ตัวอย่างซ้อมอัตโนมัติอยู่ใน [ผล Phase 11](../../docs/rea/phases/PHASE-11-MIGRATION.md) สคริปต์สร้างคลัสเตอร์ใหม่ด้วยข้อมูลจำลอง ไม่ต้องระบุ URL หรือบัญชีเดิม
+
+1. สำรองก่อนเริ่ม ตรวจ encoding และหัวตาราง CSV ใช้ UTF-8 มีหรือไม่มี BOM ได้ ตัวอ่านตรวจ SHA-256 จากไบต์เดียวกับที่แปลง หยุดทั้งไฟล์เมื่อพบ encoding ผิด หัวซ้ำ คอลัมน์รหัสผ่าน หรือจำนวนช่องไม่ตรง ห้ามรวมชื่อ PHP และชื่อใหม่ของช่องเดียวกัน การแปลง encoding ให้ทำกับสำเนาส่วนตัวและตรวจภาษาไทยก่อนกำหนด checksum
+2. ตรวจว่าไฟล์ใช้ปี ค.ศ. เครื่องมือไม่เดาศักราชจากตัวเลข 4 หลัก ค่าเวลาไม่มี offset ใช้เวลาไทย UTC+7 สำหรับ last_date และ cdate ค่าที่มี offset ใช้เวลาตามต้นทาง ค่าว่าง, `NULL`, `null`, `\N` เป็นค่าไม่มีข้อมูลในช่องตัวเลข เวลาศูนย์ของ MySQL ถือว่าขาดเวลา ตัวนับว่างไม่ผ่าน เตียงว่างเก็บ NULL เตียง 0 ไม่ผ่าน i_status ว่างเป็น unconfirmed
+3. ตรวจบัญชีปลายทางและแผนที่ legacy ID หรือ login ไป username ที่ active ห้ามมี alias ซ้ำ/กำกวม บัญชีหอ 00 ในตัวนำเข้าบัญชีมีสิทธิ์สูง ต้องตรวจรายการและสิทธิ์ก่อนใช้ การซ้อม 6 ตารางใช้บัญชีทดสอบที่สร้างไว้ ไม่ต้องนำเข้าบัญชีจาก dump
+4. ทำ dry run ตรวจจำนวน ช่วงวันที่ของแถวที่อ่านค่าได้และรหัสข้อผิดพลาด อย่าใช้ min/max ยืนยันความครบเมื่อมีแถวถูกปฏิเสธ ตรวจ `data_all` และ apply ก่อนตรวจความสัมพันธ์ของ `data_confirm` และ `data_split_patient` จากนั้นทำ `pressure`, `readmit`, `tb_news` แยก batch อย่าใช้ `--apply` จนกว่าจะตรวจข้อยกเว้นแล้ว แต่ละคำสั่ง commit แถวที่ผ่านได้แม้แถวอื่นผิด ตรวจ `rows_failed` และ `exception_counts` หรือ `issue_reasons` ทุกครั้ง
+5. กระทบยอดด้วยไฟล์เดิมและ batch ที่เขียนรายการครั้งแรก ส่ง account map เดิมทุกครั้งที่เคยใช้ ตัวอย่างจากไดเรกทอรี backend ในฐานทดสอบที่กำหนดไว้แล้ว ตัวแปร BATCH_* เป็น UUID ของแต่ละตาราง
+
+```bash
+python -m app.cli.reconcile_legacy --source "$STAGE/data_all.csv" --account-map "$STAGE/account-map.csv" --batch-id "$BATCH_DAILY"
+python -m app.cli.reconcile_legacy_confirmations --source "$STAGE/data_confirm.csv" --account-map "$STAGE/account-map.csv" --batch-id "$BATCH_HISTORY"
+python -m app.cli.reconcile_legacy_supplements --table data_split_patient --source "$STAGE/data_split_patient.csv" --batch-id "$BATCH_SPLIT"
+python -m app.cli.reconcile_legacy_supplements --table pressure --source "$STAGE/pressure.csv" --batch-id "$BATCH_PRESSURE"
+python -m app.cli.reconcile_legacy_supplements --table readmit --source "$STAGE/readmit.csv" --batch-id "$BATCH_READMIT"
+python -m app.cli.reconcile_legacy_supplements --table tb_news --source "$STAGE/tb_news.csv" --account-map "$STAGE/account-map.csv" --batch-id "$BATCH_NEWS"
+```
+
+รหัสจบของการกระทบยอด 0 หมายถึง match, 1 มีความต่างหรือยังจับคู่ไม่ได้, 2 หยุดก่อนตรวจสำเร็จ เช่น checksum ต่างกัน ประวัติยืนยันที่ actor หรือเวลาเป็น NULL อาจตรงกับต้นทางได้และยังต้องตรวจข้อยกเว้น ข้อมูลเวรที่ไม่มีผู้แก้ซึ่งจับคู่ได้ใช้ผู้ดำเนินการสำหรับฟิลด์บังคับตามเดิม ดู `account_counts` ใน batch สำหรับรายการดังกล่าว ผู้ยืนยันและผู้ประกาศไม่ใช้ค่านี้ การตรวจเวรใหม่มี digest ของผู้สร้าง/ผู้แก้ตามลำดับต้นทางด้วย การส่ง map ให้ตรวจรายฟิลด์ได้
+
+ใช้ไฟล์เดิมเมื่อซ้อมซ้ำ ดูจำนวนข้ามและจำนวนแถวธุรกิจที่เพิ่ม คีย์ที่เคยนำเข้าจะไม่เขียนทับ แม้ค่าที่ไม่ใช่คีย์เปลี่ยนไป ห้ามใช้เป็นคำสั่ง sync หรือรวม export ประวัติคนละส่วนโดยไม่ตรวจ occurrence ถ้าต้องย้อนกลับให้กู้ snapshot ไปยังฐานใหม่ตาม[คู่มือดำเนินการ](../../OPERATIONS_GUIDE_TH.md) แล้วตรวจข้อมูล สิทธิ์ และรายงานก่อนใช้สำเนา

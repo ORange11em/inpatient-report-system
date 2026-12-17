@@ -1,7 +1,7 @@
 "use client";
 
-import { createContext, useContext, useEffect, useMemo, useState } from "react";
-import { apiRequest } from "@/lib/api";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { apiRequest, SESSION_EXPIRED_EVENT } from "@/lib/api";
 
 const AuthContext = createContext(null);
 
@@ -10,57 +10,52 @@ export function AuthProvider({ children }) {
   const [csrfToken, setCsrfToken] = useState("");
   const [status, setStatus] = useState("loading");
 
-  async function refresh() {
+  const request = useRef(0);
+  const clearSession = useCallback(() => {
+    request.current++;
+    setUser(null);
+    setCsrfToken("");
+    setStatus("unauthenticated");
+  }, []);
+
+  const refresh = useCallback(async () => {
+    const id = ++request.current;
     try {
       const current = await apiRequest("/auth/me");
       const csrf = await apiRequest("/auth/csrf");
+      if (id !== request.current) return null;
       setUser(current);
       setCsrfToken(csrf.csrf_token);
       setStatus("authenticated");
       return current;
     } catch (problem) {
-      if (problem.status === 401) {
-        setUser(null);
-        setCsrfToken("");
-        setStatus("unauthenticated");
-        return null;
-      }
-      setUser(null);
-      setCsrfToken("");
+      if (id !== request.current) return null;
+      clearSession();
+      if (problem.status === 401) return null;
       setStatus("error");
       throw problem;
     }
-  }
+  }, [clearSession]);
 
   useEffect(() => {
-    let active = true;
-    Promise.resolve()
-      .then(() => apiRequest("/auth/me"))
-      .then(async (current) => {
-        const csrf = await apiRequest("/auth/csrf");
-        if (active) {
-          setUser(current);
-          setCsrfToken(csrf.csrf_token);
-          setStatus("authenticated");
-        }
-      })
-      .catch((problem) => {
-        if (!active) return;
-        setUser(null);
-        setCsrfToken("");
-        setStatus(problem.status === 401 ? "unauthenticated" : "error");
-      });
-    return () => { active = false; };
-  }, []);
+    window.addEventListener(SESSION_EXPIRED_EVENT, clearSession);
+    refresh().catch(() => {});
+    return () => {
+      request.current++;
+      window.removeEventListener(SESSION_EXPIRED_EVENT, clearSession);
+    };
+  }, [refresh, clearSession]);
 
-  async function logout() {
-    await apiRequest("/auth/logout", { method: "POST", csrfToken });
-    setUser(null);
-    setCsrfToken("");
-    setStatus("unauthenticated");
-  }
+  const logout = useCallback(async () => {
+    try {
+      await apiRequest("/auth/logout", { method: "POST", csrfToken });
+    } catch (problem) {
+      if (problem.status !== 401 || problem.detail !== "authentication_required") throw problem;
+    }
+    clearSession();
+  }, [csrfToken, clearSession]);
 
-  const value = useMemo(() => ({ user, csrfToken, status, refresh, logout }), [user, csrfToken, status]);
+  const value = useMemo(() => ({ user, csrfToken, status, refresh, logout }), [user, csrfToken, status, refresh, logout]);
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 

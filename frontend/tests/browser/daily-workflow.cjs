@@ -1,9 +1,10 @@
+const { browserOptions, widths } = require('./browser-options.cjs');
 const fs=require('fs'),path=require('path'),os=require('os'),assert=require('node:assert/strict');
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
 const pointer=JSON.parse(fs.readFileSync(path.join(os.tmpdir(),'inpatient-phase3-test-pointer.json'),'utf8'));
 const config=JSON.parse(fs.readFileSync(pointer.config,'utf8'));
 const base=process.env.UI_BASE_URL||'http://localhost:3000';
-const out=path.resolve(__dirname,'../../../docs/screenshots/parity-phase-3');fs.mkdirSync(out,{recursive:true});
+const out=process.env.UI_TEST_OUT||path.resolve(__dirname,'../../../docs/screenshots/parity-phase-3');fs.mkdirSync(out,{recursive:true});
 // TODO: เชื่อม API — real HTTP is forwarded only to the freshly created private test service.
 // No mocked responses, production connection, real patient data, or credentials in reports.
 assert.equal(new URL(config.origin).hostname,'127.0.0.1');
@@ -52,7 +53,7 @@ async function fonts(page,level) {
  if(level===125)for(let i=0;i<2;i++)await page.getByRole('button',{name:'เพิ่มขนาดตัวอักษร',exact:true}).click();
 }
 (async()=>{
- const browser=await chromium.launch({headless:true,channel:'msedge'});
+ const browser=await chromium.launch({headless:true,...browserOptions});
  try {
   for(const name of ['rec_a','admin','editor','reader','multi','mixed','rec_b','auditor']) {
    const context=await browser.newContext({viewport:{width:1440,height:1000},locale:'th-TH',timezoneId:'Asia/Bangkok',reducedMotion:'reduce'});
@@ -62,8 +63,8 @@ async function fonts(page,level) {
     const response=await route.fetch({url:config.origin+u.pathname+u.search});await route.fulfill({response});
    });
    const page=await context.newPage();page.on('pageerror',e=>errors.push({name,error:e.message}));page.on('dialog',d=>d.accept());pages[name]=page;
-   await open(page,'/login');await page.getByLabel('ชื่อบัญชี',{exact:true}).fill(config.credentials[name].username);
-   await page.getByLabel('รหัสผ่าน',{exact:true}).fill(config.credentials[name].password);
+   await open(page,'/login');await page.getByLabel(/^ชื่อบัญชี(?:\s*\*)?$/).fill(config.credentials[name].username);
+   await page.getByLabel(/^รหัสผ่าน(?:\s*\*)?$/).fill(config.credentials[name].password);
    await page.getByRole('button',{name:'เข้าสู่ระบบ',exact:true}).click();await page.waitForURL(base+'/entries');
    await page.locator('.shell-header').waitFor();
    const wards=await call(page,'GET','/wards');assert.equal(wards.status,200);
@@ -136,7 +137,7 @@ async function fonts(page,level) {
   assert.notEqual(config.credentials.reader.username,config.credentials.editor.username);assert.equal(await reader.getByRole('button',{name:'เพิ่มข่าว',exact:true}).count(),0);
   await open(editor,'/');article=editor.locator('.home-news-item').filter({hasText:'ข่าวทดสอบผ่านหน้าจอ'});await article.getByRole('button',{name:'แก้ไขข่าว',exact:true}).click();dialog=editor.getByRole('dialog',{name:'แก้ไขข่าวประกาศ',exact:true});
   await dialog.getByRole('textbox',{name:/รายละเอียด/}).fill('แก้ไขเนื้อหาข่าวสมมติแล้ว');await dialog.getByRole('button',{name:'บันทึกข่าว',exact:true}).click();await dialog.waitFor({state:'hidden'});
-  for(const width of [360,768,1024,1440])for(const n of [100,125]) {
+  for(const width of widths)for(const n of [100,125]) {
    await reader.setViewportSize({width,height:1000});await fonts(reader,n);
    const m=await reader.evaluate(()=>({client:document.documentElement.clientWidth,scroll:document.documentElement.scrollWidth}));assert.equal(m.client,m.scroll);responsive.push({route:'/',width,level:n,...m});
    await reader.screenshot({path:path.join(out,`news-${width}-${n}.png`)});
@@ -145,11 +146,14 @@ async function fonts(page,level) {
   await open(reader,'/');assert.equal(await reader.locator('.home-news-item').filter({hasText:'ข่าวทดสอบผ่านหน้าจอ'}).count(),0);
   const legacy=reader.locator('.home-news-item').filter({hasText:'ข่าวจำลองก่อนเพิ่มผู้ประกาศ'});await legacy.locator('summary').click();assert.match(await legacy.locator('.home-news-publisher').innerText(),/ไม่พบข้อมูลผู้ประกาศเดิม/);
   checks.push('UI news create/draft/publish/edit/delete with second writer; reader sees actual author; unknown legacy author is not fabricated');
-  for(const width of [360,768,1024,1440])for(const route of ['/login',url('2026-12-04',2),`/history?status=unconfirmed`]) {
-   await rec.setViewportSize({width,height:1000});await open(rec,route);await fonts(rec,125);
-   if(route.includes('/history')) await rec.locator('.history-results').waitFor();
-   const m=await rec.evaluate(()=>({client:document.documentElement.clientWidth,scroll:document.documentElement.scrollWidth}));assert.equal(m.client,m.scroll);responsive.push({route,width,level:125,...m});
-   await rec.screenshot({path:path.join(out,`${route.split('?')[0].slice(1)}-${width}-125.png`)});
+  for(const route of ['/login',url('2026-12-04',2),`/history?status=unconfirmed`]) {
+   await open(rec,route);
+   for(const width of widths) {
+    await rec.setViewportSize({width,height:1000});await fonts(rec,125);
+    if(route.includes('/history')) await rec.locator('.history-results').waitFor();
+    const m=await rec.evaluate(()=>({client:document.documentElement.clientWidth,scroll:document.documentElement.scrollWidth}));assert.equal(m.client,m.scroll);responsive.push({route,width,level:125,...m});
+    await rec.screenshot({path:path.join(out,`${route.split('?')[0].slice(1)}-${width}-125.png`)});
+   }
   }
   await open(rec,url('2026-11-02',2));assert.match(await rec.getByText('แหล่งข้อมูลยกมา',{exact:true}).locator('..').innerText(),/2 พ.ย. 2569/);
   assert.equal(await rec.getByRole('link',{name:'อัตราความพึงพอใจ',exact:true}).count(),0);checks.push('missing external satisfaction configuration produces no fabricated endpoint; backfill form shows actual same-day source');

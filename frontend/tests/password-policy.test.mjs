@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { evaluatePasswordPolicy, summarizeUserRoles } from "../lib/password-policy.mjs";
+import { evaluatePasswordPolicy, requiresWardAssignment, summarizeUserRoles } from "../lib/password-policy.mjs";
 import { pageContext } from "../lib/workspace.mjs";
 
 test("evaluatePasswordPolicy enforces >= 8 chars, >= 1 uppercase, and >= 1 special char", () => {
@@ -49,6 +49,14 @@ test("summarizeUserRoles formats admin and ward roles in Thai", () => {
   assert.equal(nurse.wardItems.length, 2);
   assert.equal(nurse.wardItems[0].wardShortName, "อช");
   assert.equal(nurse.wardSummary, "อายุรกรรมชาย (ผู้บันทึกประจำหอ), ศัลยกรรมหญิง (ผู้ดูรายงาน)");
+});
+
+test("requiresWardAssignment requires at least one ward for active non-admin accounts", () => {
+  assert.equal(requiresWardAssignment({ globalRole: "", isActive: true }), true);
+  assert.equal(requiresWardAssignment({ globalRole: "auditor", isActive: true }), true);
+  assert.equal(requiresWardAssignment({ globalRole: "system_admin", isActive: true }), false);
+  assert.equal(requiresWardAssignment({ globalRole: "", isActive: false }), false);
+  assert.equal(requiresWardAssignment({ globalRole: "auditor", isActive: false }), false);
 });
 
 test("pageContext resolves /users route cleanly", () => {

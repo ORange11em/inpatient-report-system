@@ -25,7 +25,16 @@ export function AppShell({ children }) {
   const [lastSync, setLastSync] = useState(null);
   const [offline, setOffline] = useState(false);
   const [search, setSearch] = useState("");
-  useEffect(() => { const update = () => setSearch(window.location.search); update(); window.addEventListener("popstate", update); return () => window.removeEventListener("popstate", update); }, [pathname]);
+  useEffect(() => {
+    const update = () => setSearch(window.location.search);
+    update();
+    window.addEventListener("popstate", update);
+    window.addEventListener("inpatient-navigation-changed", update);
+    return () => {
+      window.removeEventListener("popstate", update);
+      window.removeEventListener("inpatient-navigation-changed", update);
+    };
+  }, [pathname]);
   useEffect(() => {
     const update = () => setOffline(!navigator.onLine); update();
     window.addEventListener("online", update); window.addEventListener("offline", update);
@@ -34,10 +43,26 @@ export function AppShell({ children }) {
   useEffect(() => {
     if (status !== "authenticated") return;
     let active = true;
-    const load = () => {
+    let latest = 0;
+    const load = async () => {
+      const request = ++latest;
+      const current = () => active && request === latest;
       setPendingLoading(true);
-      return apiRequest("/entries/pending-count").then(data => { if (active) { setCount(data.count); setPendingError(false); setLastSync(new Date()); } })
-        .catch(() => { if (active) { setCount(null); setPendingError(true); } }).finally(() => { if (active) setPendingLoading(false); });
+      try {
+        const data = await apiRequest("/entries/pending-count");
+        if (current()) {
+          setCount(data.count);
+          setPendingError(false);
+          setLastSync(new Date());
+        }
+      } catch {
+        if (current()) {
+          setCount(null);
+          setPendingError(true);
+        }
+      } finally {
+        if (current()) setPendingLoading(false);
+      }
     };
     load(); window.addEventListener("inpatient-entries-changed", load);
     return () => { active = false; window.removeEventListener("inpatient-entries-changed", load); };

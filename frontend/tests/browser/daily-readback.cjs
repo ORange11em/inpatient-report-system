@@ -1,15 +1,16 @@
+const { browserOptions, widths } = require('./browser-options.cjs');
 const fs=require('fs'),path=require('path'),os=require('os'),assert=require('node:assert/strict');
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
 const pointer=JSON.parse(fs.readFileSync(path.join(os.tmpdir(),'inpatient-phase3-test-pointer.json'),'utf8'));
 const config=JSON.parse(fs.readFileSync(pointer.config,'utf8'));
-const out=path.resolve(__dirname,'../../../docs/screenshots/parity-phase-3');
+const out=process.env.UI_TEST_OUT||path.resolve(__dirname,'../../../docs/screenshots/parity-phase-3');
 const base=process.env.UI_BASE_URL||'http://localhost:3000',A=config.wards['10'].id;
 assert.equal(new URL(config.origin).hostname,'127.0.0.1');
 // TODO: เชื่อม API — synthetic test environment only; one deliberate read failure tests recovery.
 const checks=[],errors=[],history=[],sizes=[];
 let failEvents=false;
 async function get(page,target){return page.evaluate(async target=>{const r=await fetch('/api/v1'+target);return {status:r.status,body:await r.json()};},target);}
-(async()=>{const browser=await chromium.launch({headless:true,channel:'msedge'});try{
+(async()=>{const browser=await chromium.launch({headless:true,...browserOptions});try{
  for(const name of ['rec_a','admin','multi','auditor','rec_b','reader','mixed','editor']){
   const context=await browser.newContext({viewport:{width:360,height:1000},locale:'th-TH',timezoneId:'Asia/Bangkok'});
   await context.route('**/api/v1/**',async route=>{
@@ -18,12 +19,15 @@ async function get(page,target){return page.evaluate(async target=>{const r=awai
    const response=await route.fetch({url:config.origin+u.pathname+u.search});await route.fulfill({response});
   });
   const page=await context.newPage();page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());await page.goto(base+'/login');
-  await page.getByLabel('ชื่อบัญชี',{exact:true}).fill(config.credentials[name].username);await page.getByLabel('รหัสผ่าน',{exact:true}).fill(config.credentials[name].password);
+  await page.getByLabel(/^ชื่อบัญชี(?:\s*\*)?$/).fill(config.credentials[name].username);await page.getByLabel(/^รหัสผ่าน(?:\s*\*)?$/).fill(config.credentials[name].password);
   await page.getByRole('button',{name:'เข้าสู่ระบบ',exact:true}).click();await page.waitForURL(base+'/entries');
   const rows=await get(page,'/entries?date_from=2026-10-31&date_to=2026-11-02');assert.equal(rows.status,200);
   const expected=['rec_a','reader'].includes(name)?8:name==='rec_b'?5:name==='auditor'?0:13;assert.equal(rows.body.length,expected);
   const report=(await get(page,'/reports/summary/daily-all?selected=2026-11-01&shift_type_id='+config.shifts[1])).body;
-  const total=report.rows.reduce((n,row)=>n+row[report.columns.indexOf('คงเหลือ PT')],0);assert.equal(total,({rec_a:12,admin:18,multi:18,auditor:0,rec_b:6,reader:12,mixed:18,editor:18})[name]);history.push({actor:name,rows:rows.body.length,daily_all_closing_pt:total});
+  const index=report.columns.indexOf('คงเหลือ PT');
+  const total=report.rows.slice(0,-1).reduce((n,row)=>n+row[index],0);
+  if(report.rows.length)assert.equal(report.rows.at(-1)[index],total);
+  assert.equal(total,({rec_a:12,admin:18,multi:18,auditor:0,rec_b:6,reader:12,mixed:18,editor:18})[name]);history.push({actor:name,rows:rows.body.length,daily_all_closing_pt:total});
   if(name==='admin'){
    const month=await get(page,'/entries?date_from=2026-11-01&date_to=2026-11-30');assert.equal(month.body.length,7);assert.equal(month.body.filter(e=>e.status==='confirmed').length,4);
   }
@@ -48,7 +52,7 @@ async function get(page,target){return page.evaluate(async target=>{const r=awai
   assert.equal(await page.locator('input[name=amount_bed]').inputValue(),'10');failEvents=false;await activity.getByRole('button',{name:'ลองใหม่',exact:true}).click();await activity.locator('li').last().waitFor();assert.equal(await activity.locator('li').count(),5);
   assert.match(await activity.innerText(),/phase3_admin/);assert.match(await activity.innerText(),/ตรวจยอดรับใหม่จากชุดสมมติ/);assert.match(await activity.innerText(),/2569/);
   checks.push('keyboard opens activity; failed read retries without losing form; five actual events, actor, reason and Thai Buddhist timestamp rendered');
-  for(const width of [360,768,1024,1440])for(const level of [100,125]){
+  for(const width of widths)for(const level of [100,125]){
    await page.setViewportSize({width,height:1000});await page.getByRole('button',{name:'ขนาดปกติ',exact:true}).click();if(level===125)for(let i=0;i<2;i++)await page.getByRole('button',{name:'เพิ่มขนาดตัวอักษร',exact:true}).click();
    const m=await page.evaluate(()=>({client:document.documentElement.clientWidth,scroll:document.documentElement.scrollWidth,font:parseFloat(getComputedStyle(document.querySelector('.entry-activity')).fontSize)}));assert.equal(m.client,m.scroll);assert.equal(m.font,level===125?17.5:14);sizes.push({width,level,...m});
   }

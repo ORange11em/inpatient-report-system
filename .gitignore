@@ -12,6 +12,13 @@
 *.sql.bz2
 *.bak
 *.backup
+*.sql
+!docs/rollout/source-inventory.sql
+*.csv
+!backend/docs/templates/*.csv
+*inpatient-backup*.json*
+*.tar
+*.tar.gz
 
 # โฟลเดอร์ข้อมูล/สำรองข้อมูล
 data/
@@ -19,6 +26,7 @@ database/
 db/
 backups/
 backup/
+!frontend/app/admin/backup/
 dumps/
 pgdata/
 mysql-data/
@@ -27,6 +35,7 @@ mysql-data/
 .env
 .env.*
 !.env.example
+!.env.server.example
 *.pem
 *.key
 secrets/

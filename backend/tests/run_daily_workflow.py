@@ -26,7 +26,7 @@ from uuid import uuid4
 BACKEND = Path(__file__).resolve().parents[1]
 ROOT = BACKEND.parent
 sys.path.insert(0, str(BACKEND))
-OUT = ROOT / "docs/screenshots/parity-phase-3"
+OUT = Path(os.environ.get("UI_TEST_OUT", ROOT / "docs/screenshots/parity-phase-3"))
 OUT.mkdir(parents=True, exist_ok=True)
 checks = []
 
@@ -322,8 +322,11 @@ def main():
     import argparse
     parser = argparse.ArgumentParser()
     parser.add_argument("--pg-bin", required=True)
+    parser.add_argument("--pg-client-bin", type=Path, help="Directory containing createdb")
     args = parser.parse_args()
     pg = Path(args.pg_bin).resolve()
+    suffix = ".exe" if os.name == "nt" else ""
+    createdb = (args.pg_client_bin or pg).resolve() / ("createdb" + suffix)
     work = Path(tempfile.mkdtemp(prefix="inpatient-parity-phase3-env-"))
     flags = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
     pg_port, api_port = free_port(), free_port()
@@ -339,14 +342,17 @@ def main():
         def run(command):
             subprocess.run(list(map(str, command)), cwd=BACKEND, env=env, check=True, stdout=log, stderr=log, creationflags=flags)
         try:
-            run([pg/"initdb.exe", "-D", work/"data", "-U", "phase3_qa", "--pwfile", pwfile, "--auth=scram-sha-256", "--encoding=UTF8", "--locale=C"])
-            run([pg/"pg_ctl.exe", "-D", work/"data", "-l", work/"postgres.log", "-o", f"-h 127.0.0.1 -p {pg_port}", "-w", "start"])
+            run([pg / ("initdb" + suffix), "-D", work/"data", "-U", "phase3_qa", "--pwfile", pwfile, "--auth=scram-sha-256", "--encoding=UTF8", "--locale=C"])
+            options = f"-h 127.0.0.1 -p {pg_port}"
+            if os.name != "nt":
+                options += f' -k "{work}"'
+            run([pg / ("pg_ctl" + suffix), "-D", work/"data", "-l", work/"postgres.log", "-o", options, "-w", "start"])
             started = True
             # Exercise a clean installation separately from upgrading rows predating 0006.
-            run([pg/"createdb.exe", "-h", "127.0.0.1", "-p", pg_port, "-U", "phase3_qa", "parity_phase3_fresh"])
+            run([createdb, "-h", "127.0.0.1", "-p", pg_port, "-U", "phase3_qa", "parity_phase3_fresh"])
             fresh_env = {**env, "DATABASE_URL": database_url.replace("/parity_phase3", "/parity_phase3_fresh")}
             subprocess.run([sys.executable, "-m", "alembic", "upgrade", "head"], cwd=BACKEND, env=fresh_env, check=True, stdout=log, stderr=log, creationflags=flags)
-            run([pg/"createdb.exe", "-h", "127.0.0.1", "-p", pg_port, "-U", "phase3_qa", "parity_phase3"])
+            run([createdb, "-h", "127.0.0.1", "-p", pg_port, "-U", "phase3_qa", "parity_phase3"])
             run([sys.executable, "-m", "alembic", "upgrade", "0005_ward_report_groups"])
             asyncio.run(legacy_news(database_url))
             run([sys.executable, "-m", "alembic", "upgrade", "head"])
@@ -374,7 +380,7 @@ def main():
                 server.terminate()
                 server.wait(timeout=15)
             if started:
-                run([pg/"pg_ctl.exe", "-D", work/"data", "-m", "fast", "-w", "stop"])
+                run([pg / ("pg_ctl" + suffix), "-D", work/"data", "-m", "fast", "-w", "stop"])
             print("Stopped only the private phase 3 API/PostgreSQL environment", flush=True)
 
 

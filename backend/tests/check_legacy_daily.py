@@ -4,13 +4,14 @@ import base64
 import csv
 import io
 import json
+import os
 from pathlib import Path
 import re
 import subprocess
 
 ROOT = Path(__file__).resolve().parents[2]
 LEGACY = ROOT.parent / "inpatient"
-OUT = ROOT / "docs/screenshots/parity-phase-3/legacy-result.json"
+OUT = Path(os.environ.get("UI_TEST_OUT", ROOT / "docs/screenshots/parity-phase-3")) / "legacy-result.json"
 
 
 def main():

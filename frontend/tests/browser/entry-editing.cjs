@@ -1,3 +1,4 @@
+const { browserOptions } = require('./browser-options.cjs');
 const fs=require('fs'),path=require('path'),assert=require('node:assert/strict');
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const out=process.env.UI_TEST_OUT || path.resolve(__dirname,'../../../docs/screenshots/phase-3b');
@@ -10,7 +11,7 @@ const reads=[],writes=[],dialogs=[],errors=[],checks=[];
 const counts=Object.fromEntries(['pt','nb'].flatMap(g=>['on','in','move','home','move_b','send','dead','non_voluntary','ad'].map(k=>[g+'_'+k,0])));
 Object.assign(counts,{pt_on:10,nb_on:1,amount_bed:20,patient_type1:10,...Object.fromEntries([2,3,4,5].map(i=>['patient_type'+i,0])),...Object.fromEntries(['hn','rn','tn','pn','aid'].map(s=>['em_'+s,1]))});
 (async()=>{
- const browser=await chromium.launch({headless:true,channel:'msedge'});
+ const browser=await chromium.launch({headless:true,...browserOptions});
  try{
  const context=await browser.newContext({viewport:{width:1440,height:1000},locale:'th-TH',timezoneId:'Asia/Bangkok',reducedMotion:'reduce'});
  await context.route('**/api/v1/**',async route=>{
@@ -60,7 +61,7 @@ Object.assign(counts,{pt_on:10,nb_on:1,amount_bed:20,patient_type1:10,...Object.
  await page.getByRole('link',{name:/รายงานผู้ป่วยใน/}).first().click();await guard.waitFor();await page.keyboard.press('Escape');assert.ok(page.url().includes('/entries?'));checks.push('navigation cancel');
  await page.evaluate(()=>scrollTo(0,0));await page.getByRole('radio',{name:'เช้า',exact:true}).click();await guard.waitFor();await guard.getByRole('button',{name:'ดำเนินการต่อ',exact:true}).click();
  assert.equal(await field('amount_bed').count(),0);assert.equal(reads.filter(x=>x.startsWith('/entry-form?')).length,noBefore);
- await page.getByRole('button',{name:'เปิดแบบฟอร์ม',exact:true}).click();await field('amount_bed').waitFor({state:'attached'});assert.equal(await page.getByRole('button',{name:'คืนค่าที่กรอกค้างไว้',exact:true}).count(),0);assert.equal(await page.locator('input[type=number][name]').count(),31);
+ await page.getByRole('button',{name:'เปิดแบบฟอร์ม',exact:true}).click();await field('amount_bed').waitFor({state:'attached'});assert.equal(await page.getByRole('button',{name:'คืนค่าที่กรอกค้างไว้',exact:true}).count(),0);assert.equal(await page.locator('.daily-entry-form input[inputmode=numeric][name]').count(),31);
  await page.evaluate(()=>scrollTo(0,0));await page.getByRole('radio',{name:'บ่าย',exact:true}).click();await page.getByRole('button',{name:'เปิดแบบฟอร์ม',exact:true}).click();await field('amount_bed').waitFor({state:'attached'});await page.getByRole('button',{name:'คืนค่าที่กรอกค้างไว้',exact:true}).waitFor();checks.push('confirmed context change keeps prior shift draft isolated');
  await page.reload();await field('amount_bed').waitFor({state:'attached'});await page.getByRole('button',{name:'คืนค่าที่กรอกค้างไว้',exact:true}).waitFor();
  assert.equal(await field('pt_on').inputValue(),'10');

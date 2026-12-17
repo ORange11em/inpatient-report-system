@@ -146,6 +146,9 @@ export default function IndicatorsPage() {
       await apiRequest("/indicators/pressure/" + wardId + "/" + serviceDate, {
         method: "PUT",
         csrfToken,
+        headers: daily.found ? {
+          "X-Previous-Counts": [Number(daily.baseline.stage2_4_cases), Number(daily.baseline.at_risk_patient_days)].join(",")
+        } : {},
         body: {
           stage2_4_cases: Number(pressure.stage2_4_cases),
           at_risk_patient_days: Number(pressure.at_risk_patient_days)
@@ -165,6 +168,9 @@ export default function IndicatorsPage() {
       await apiRequest("/indicators/readmission/" + wardId + "/" + reportMonth + "-01", {
         method: "PUT",
         csrfToken,
+        headers: monthly.found ? {
+          "X-Previous-Counts": [Number(monthly.baseline.readmit_count), Number(monthly.baseline.discharge_count)].join(",")
+        } : {},
         body: {
           readmit_count: Number(readmission.readmit_count),
           discharge_count: Number(readmission.discharge_count)

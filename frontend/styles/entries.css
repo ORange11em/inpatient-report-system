@@ -5,8 +5,10 @@
 .entry-context-card.ui-card { padding: var(--space-4); }
 .entry-context-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-4); align-items: start; }
 .entry-context-fields .ui-shifts { grid-column: 1 / -1; }
-.entry-context-fields .ui-native-shifts { gap: var(--space-2); }
-.entry-context-fields .ui-shift-option { flex: 1 1 auto; min-width: max-content; justify-content: center; font-size: var(--text-sm); }
+.entry-context-fields .ui-native-shifts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-2); }
+.entry-context-fields .ui-shift-option { min-width: 0; justify-content: flex-start; align-items: center; padding: var(--space-2) var(--space-3); font-size: var(--text-sm); }
+.entry-context-fields .ui-shift-option > span { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-1) var(--space-2); }
+.entry-context-fields .ui-shift-option strong { white-space: nowrap; }
 .entry-context-fields .ui-field-hint { font-size: var(--text-sm); }
 .entry-context-actions { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; margin-top: var(--space-3); }
 .entry-context-actions p { margin: 0; }
@@ -16,7 +18,7 @@
 .entry-context-compact p { margin: var(--space-1) 0 0; color: var(--color-muted); font-size: var(--text-sm); }
 .entry-context-compact .ui-button { flex-shrink: 0; }
 .entry-context-sticky-track { position: absolute; inset: 0; z-index: var(--z-sticky); pointer-events: none; }
-.entry-context-collapsed { position: sticky; top: var(--space-2); visibility: hidden; opacity: 0; pointer-events: none; transform: translateY(calc(-1 * var(--space-2))); transition: opacity var(--motion-fast), transform var(--motion-fast), visibility 0s linear var(--motion-fast); }
+.entry-context-collapsed { position: sticky; top: calc(var(--shell-header-height, var(--header-height)) + var(--space-2)); visibility: hidden; opacity: 0; pointer-events: none; transform: translateY(calc(-1 * var(--space-2))); transition: opacity var(--motion-fast), transform var(--motion-fast), visibility 0s linear var(--motion-fast); }
 .entry-context-collapsed.is-visible { visibility: visible; opacity: 1; pointer-events: auto; transform: translateY(0); transition: opacity var(--motion-fast), transform var(--motion-fast), visibility 0s linear 0s; }
 .entry-context-collapsed .entry-context-card.ui-card { box-shadow: var(--shadow-2); }
 .entry-focus-toggle { display: none; }
@@ -50,7 +52,7 @@
 .entry-input-caption { font-size: var(--text-sm); color: var(--color-muted); text-align: right; }
 .entry-field-row--single .entry-row-inputs { grid-template-columns: minmax(0, 1fr); }
 .entry-field-row--single .entry-input-caption { display: none; }
-.entry-page input[data-entry-number="true"] { font-size: var(--text-base); min-height: var(--control-height); scroll-margin-block: calc(var(--header-height) + var(--space-8)); }
+.entry-page input[data-entry-number="true"] { font-size: var(--text-base); min-height: var(--control-height); scroll-margin-block: calc(var(--shell-header-height, var(--header-height)) + var(--space-8)); }
 .entry-page input[data-entry-number="true"]:disabled { opacity: 1; }
 .entry-specialty-rows { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); }
 .entry-patient-days { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; margin: 0 0 var(--space-4); color: var(--color-muted); font-size: var(--text-sm); }
@@ -88,12 +90,10 @@
   .entry-core-sections .entry-section-description { display: none; }
 }
 @media (max-width: 767px) {
-  .entry-context-bar { position: sticky; top: var(--space-2); z-index: var(--z-sticky); }
+  .entry-context-bar { position: sticky; top: calc(var(--shell-header-height, var(--header-height)) + var(--space-2)); z-index: var(--z-sticky); }
   .entry-context-sticky-track { display: none; }
   .entry-context-fields { grid-template-columns: minmax(0, 1fr); }
-  .entry-context-fields .ui-native-shifts { flex-direction: column; }
-  .entry-context-fields .ui-shift-option { min-width: 0; justify-content: start; padding-inline: var(--space-3); }
-  .entry-context-fields .ui-shift-option > span { flex: 1; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); }
+  .entry-context-fields .ui-native-shifts { grid-template-columns: minmax(0, 1fr); }
   .entry-context-actions { align-items: stretch; flex-direction: column; }
   .entry-focus-toggle { display: inline-flex; }
   .entry-heading-label { display: none; }

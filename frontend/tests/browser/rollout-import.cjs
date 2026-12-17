@@ -1,3 +1,4 @@
+const { browserOptions, widths } = require('./browser-options.cjs');
 // ข้อมูลสมมติเท่านั้น // TODO: เชื่อม API — ตรวจรับสำเนาโรงพยาบาลแยกภายหลัง
 // Connects the real UI only to the isolated rehearsal service; no mocked responses.
 const fs = require('fs');
@@ -10,7 +11,7 @@ assert.equal(new URL(config.origin).hostname, '127.0.0.1');
 assert.ok(['localhost', '127.0.0.1'].includes(new URL(config.ui).hostname));
 
 (async () => {
-  const browser = await chromium.launch({headless: true, channel: 'msedge'});
+  const browser = await chromium.launch({headless: true, ...browserOptions});
   const result = {synthetic_only: true, stage: config.stage, checks: [], errors: []};
   try {
     for (const [actor, expected] of [['reader', 12], ['admin', 18]]) {
@@ -28,14 +29,14 @@ assert.ok(['localhost', '127.0.0.1'].includes(new URL(config.ui).hostname));
       const page = await context.newPage();
       page.on('pageerror', () => result.errors.push('page_error'));
       await page.goto(config.ui + '/login');
-      await page.getByLabel('ชื่อบัญชี', {exact: true}).fill(config.credentials[actor].username);
-      await page.getByLabel('รหัสผ่าน', {exact: true}).fill(config.credentials[actor].password);
+      await page.getByLabel(/^ชื่อบัญชี(?:\s*\*)?$/).fill(config.credentials[actor].username);
+      await page.getByLabel(/^รหัสผ่าน(?:\s*\*)?$/).fill(config.credentials[actor].password);
       await page.getByRole('button', {name: 'เข้าสู่ระบบ', exact: true}).click();
       await page.waitForURL(config.ui + '/entries');
       await page.goto(config.ui + '/reports?kind=daily-all&date=2026-11-01&shift=' + config.shift);
       await page.getByRole('button', {name: 'ส่งออก Excel', exact: true}).waitFor();
       await page.locator('.report-screen .ui-table tfoot tr').waitFor({state: 'attached'});
-      for (const width of [360, 768, 1024, 1440]) {
+      for (const width of widths) {
         await page.setViewportSize({width, height: 1000});
         if (width === 360) await page.getByRole('button', {name: 'ตาราง', exact: true}).click();
         const table = await page.locator('.report-screen .ui-table').evaluate(t => ({
@@ -66,21 +67,27 @@ assert.ok(['localhost', '127.0.0.1'].includes(new URL(config.ui).hostname));
           text: c.textContent, type: c.getAttributeNS('urn:schemas-microsoft-com:office:spreadsheet', 'Type')
         })));
       }, fs.readFileSync(exported, 'utf8'));
-      const index = rows[2].findIndex(c => c.text === 'คงเหลือ PT');
+      const header = rows.find(row => row[0]?.text === 'หอผู้ป่วย');
+      assert.ok(header);
+      const index = header.findIndex(c => c.text === 'คงเหลือ PT');
       assert.ok(index >= 0);
-      assert.deepEqual(rows.at(-1)[index], {text: String(expected), type: 'Number'});
+      const totals = rows.filter(row => row[0]?.text === 'รวมทุกหอที่เลือก');
+      assert.equal(totals.length, 1);
+      assert.deepEqual(totals[0][index], {text: String(expected), type: 'Number'});
       result.checks.push({actor, xmlTotalPT: expected, xmlNumeric: true, printScopeCorrect: true});
+      await page.setViewportSize({width: 1440, height: 1000});
       await page.screenshot({path: path.join(path.dirname(output), config.stage + '-' + actor + '-1440.png')});
       await context.close();
     }
     assert.deepEqual(result.errors, []);
     result.passed = true;
     fs.writeFileSync(output, JSON.stringify(result, null, 2));
-    console.log('PASS imported-data browser:', config.stage, '8 responsive cases, 2 print/XML scopes');
+    console.log('PASS imported-data browser:', config.stage, 2 * widths.length, 'responsive cases, 2 print/XML scopes');
   } finally {
     await browser.close();
   }
-})().catch(() => {
+})().catch(error => {
+  console.error(error.name, error.stack?.split('\n').find(line => line.includes('rollout-import.cjs:')));
   console.error('FAIL imported-data browser check; credentials and page content suppressed');
   process.exitCode = 1;
 });

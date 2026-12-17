@@ -15,7 +15,7 @@ export function PageHeader({ title, description, breadcrumbs = [], actions }) {
 }
 
 /** URL syncing is opt-in. Existing pages can keep their original request handlers. */
-export function FilterBar({ children, chips = [], onApply, onReset, query, syncToUrl = false, loading = false, applyLabel = "แสดงข้อมูล" }) {
+export function FilterBar({ children, quickFilters, chips = [], onApply, onReset, query, syncToUrl = false, loading = false, applyLabel = "แสดงข้อมูล" }) {
   const [open, setOpen] = useState(false);
   const mobile = useMobile();
   useEffect(() => { if (!mobile) setOpen(false); }, [mobile]);
@@ -28,9 +28,10 @@ export function FilterBar({ children, chips = [], onApply, onReset, query, syncT
     }
     onApply?.(); setOpen(false);
   }
-  const form = <form onSubmit={apply} className="ui-filter-form"><div className="ui-filter-fields">{children}</div><div className="ui-actions"><Button type="submit" loading={loading} icon="filter">{applyLabel}</Button><Button variant="ghost" disabled={loading} onClick={onReset}>ล้างตัวกรอง</Button></div></form>;
+  const form = <form onSubmit={apply} className="ui-filter-form"><div className="ui-filter-fields">{children}</div><div className="ui-actions">{!mobile && quickFilters}<Button type="submit" loading={loading} icon="filter">{applyLabel}</Button><Button variant="ghost" disabled={loading} onClick={onReset}>ล้างตัวกรอง</Button></div></form>;
   return <div className="ui-filter-bar">{mobile ? <><Button variant="secondary" icon="filter" onClick={() => setOpen(true)}>ตัวกรอง ({chips.length})</Button><BottomSheet {...{ open }} onClose={() => setOpen(false)} title="ตัวกรองข้อมูล">{form}</BottomSheet></> : form}
     {chips.length > 0 && <ul className="ui-chips" aria-label="ตัวกรองที่ใช้อยู่">{chips.map(chip => <li key={chip.label}><span>{chip.label}</span>{chip.onRemove && <Button variant="ghost" icon="close" aria-label={`ลบตัวกรอง ${chip.label}`} onClick={chip.onRemove} />}</li>)}</ul>}
+    {mobile && quickFilters}
   </div>;
 }
 

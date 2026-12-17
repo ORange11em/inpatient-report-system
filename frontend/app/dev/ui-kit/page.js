@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation";
+import { TextSizeControl } from "@/components/TextSizeControl";
 import UiKit from "./ui-kit";
 import "./ui-kit.css";
 
@@ -7,5 +8,5 @@ export const metadata = { title: "ชุดองค์ประกอบหน�
 
 export default function UiKitPage() {
   if (process.env.NODE_ENV !== "development") notFound();
-  return <UiKit />;
+  return <><TextSizeControl /><UiKit /></>;
 }

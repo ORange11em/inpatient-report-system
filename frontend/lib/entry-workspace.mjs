@@ -44,3 +44,13 @@ export const monthlyLabels = {
   readmit_count: "กลับมารักษาซ้ำด้วยโรคหรืออาการเดิมภายใน 28 วันหลังจำหน่าย",
   discharge_count: "จำนวนผู้ป่วยที่จำหน่ายทั้งหมดในเดือนก่อนหน้า",
 };
+
+// undefined means unchanged. null marks an incomplete or cleared pair.
+export function pressureChange(values, baseline) {
+  const cases = values.stage2_4_cases;
+  const days = values.at_risk_patient_days;
+  if (!baseline && cases === "" && days === "") return undefined;
+  if (cases === "" || days === "") return null;
+  if (Number(cases) === baseline?.stage2_4_cases && Number(days) === baseline?.at_risk_patient_days) return undefined;
+  return { stage2_4_cases: Number(cases), at_risk_patient_days: Number(days) };
+}

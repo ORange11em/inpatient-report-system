@@ -2,25 +2,28 @@
 import argparse
 import asyncio
 import hashlib
-import ipaddress
 import json
 import sys
 from collections import Counter
 from pathlib import Path
-from urllib.parse import urlsplit
 from uuid import UUID
 
 from sqlalchemy import select
 
-from app.config import get_settings
+from app.cli.legacy_csv import key_counts, row_key
 from app.db import get_session_factory
-from app.models import DailyEntry, LegacyKeyMap, MigrationBatch, ShiftType, Ward
+from app.models import DailyEntry, LegacyKeyMap, MigrationBatch, ShiftType, User, Ward
 from app.schemas import COUNTER_FIELDS
 from app.cli.import_legacy import (
+    DAILY_KEY,
     SOURCE_SYSTEM,
     SOURCE_TABLE,
     business_key_hash,
+    check_local_development_target,
+    load_account_map,
     load_source,
+    parse_last_date,
+    resolve_entry_actor_id,
     parse_source_row,
 )
 
@@ -29,33 +32,35 @@ def parse_args():
     parser = argparse.ArgumentParser(description="Read-only count and total comparison for one import batch.")
     parser.add_argument("--source", required=True, type=Path, help="Same normalized CSV copy used for import")
     parser.add_argument("--batch-id", required=True, type=UUID, help="migration_batch_id reported by importer")
+    parser.add_argument("--account-map", type=Path, help="Same account mapping as import")
     return parser.parse_args()
 
 
-def ensure_local_dev_database():
-    settings = get_settings()
-    if settings.app_env.lower() not in {"development", "test"}:
-        raise RuntimeError("reconciliation is allowed only when APP_ENV is development or test")
-    parsed = urlsplit(settings.async_database_url())
-    hostname = parsed.hostname or ""
-    try:
-        loopback = hostname.lower() == "localhost" or ipaddress.ip_address(hostname).is_loopback
-    except ValueError:
-        loopback = False
-    if not loopback:
-        raise RuntimeError("reconciliation refuses non-loopback database hosts")
+ensure_local_dev_database = check_local_development_target
 
 
-async def reconcile(source_path: Path, batch_id: UUID):
+async def verified_batch(db, batch_id, checksum, table):
+    batch = await db.get(MigrationBatch, batch_id)
+    if not batch or batch.source_system != SOURCE_SYSTEM or batch.state not in {"completed", "completed_with_errors"}:
+        raise RuntimeError("completed import batch was not found")
+    if batch.source_checksum != checksum:
+        raise RuntimeError("source checksum differs from the selected import batch")
+    if batch.table_results and table not in batch.table_results:
+        raise RuntimeError("source table differs from the selected import batch")
+    return batch
+
+
+async def reconcile(source_path: Path, batch_id: UUID, account_map_path: Path | None = None):
     ensure_local_dev_database()
     source_checksum, rows = load_source(source_path)
+    actors = load_account_map(account_map_path)
     factory = get_session_factory()
     async with factory() as db:
-        batch = await db.get(MigrationBatch, batch_id)
-        if not batch or batch.source_system != SOURCE_SYSTEM or batch.state not in {"completed", "completed_with_errors"}:
-            raise RuntimeError("completed import batch was not found")
-        if batch.source_checksum != source_checksum:
-            raise RuntimeError("source checksum differs from the selected import batch")
+        batch = await verified_batch(db, batch_id, source_checksum, SOURCE_TABLE)
+        resolved = {}
+        if actors:
+            active = {u.username_normalized: u for u in await db.scalars(select(User).where(User.is_active.is_(True)))}
+            resolved = {key: active.get(name) for key, name in actors.items()}
 
         batch_maps = (
             await db.execute(
@@ -68,23 +73,25 @@ async def reconcile(source_path: Path, batch_id: UUID):
             )
         ).scalars().all()
         maps_by_hash = {item.source_key_hash: item for item in batch_maps}
+        actor_digest = hashlib.sha256()
+        expected_digest = (batch.table_results or {}).get(SOURCE_TABLE, {}).get("actor_digest")
         used_hashes = set()
         errors = Counter()
+        if batch.table_results and (batch.rows_seen != len(rows) or batch.rows_imported != len(batch_maps)):
+            errors["batch_count_mismatch"] += 1
         skips = Counter()
-        occurrences = Counter()
+        occurrences = key_counts(rows, *DAILY_KEY)
         parsed_rows = []
 
         for row in rows:
             try:
                 ward_code, service_date, legacy_shift_id, values = parse_source_row(row)
                 source_hash = business_key_hash(ward_code, service_date, legacy_shift_id)
-                occurrences[source_hash] += 1
                 source_status = "confirmed" if (row.get("i_status") or "").strip() == "1" else "unconfirmed"
-                parsed_rows.append((source_hash, ward_code, service_date, legacy_shift_id, values, source_status))
+                parsed_rows.append((source_hash, ward_code, service_date, legacy_shift_id, values, source_status, row))
             except ValueError as exc:
                 errors[str(exc)] += 1
 
-        duplicate_hashes = {key for key, count in occurrences.items() if count > 1}
         source_totals = {field: 0 for field in (*COUNTER_FIELDS, "amount_bed")}
         target_totals = {field: 0 for field in (*COUNTER_FIELDS, "amount_bed")}
         comparable_source_rows = 0
@@ -94,8 +101,8 @@ async def reconcile(source_path: Path, batch_id: UUID):
         source_only = 0
         target_only_or_stale = 0
 
-        for source_hash, ward_code, service_date, legacy_shift_id, values, source_status in parsed_rows:
-            if source_hash in duplicate_hashes:
+        for source_hash, ward_code, service_date, legacy_shift_id, values, source_status, row in parsed_rows:
+            if occurrences[row_key(row, *DAILY_KEY)] > 1:
                 errors["duplicate_source_business_key"] += 1
                 continue
             comparable_source_rows += 1
@@ -121,9 +128,17 @@ async def reconcile(source_path: Path, batch_id: UUID):
                 continue
 
             matched_rows += 1
-            row_mismatch = target.status != source_status
-            if row_mismatch:
-                mismatch_fields["status"] += 1
+            expected = dict(status=source_status, ward_id=ward.id, shift_type_id=shift.id,
+                            service_date=service_date, legacy_updated_at=parse_last_date(row.get("last_date")))
+            actor_digest.update(source_hash.encode() + target.created_by.bytes + target.updated_by.bytes)
+            if account_map_path or not row.get("user_update", "").strip():
+                actor_id = resolve_entry_actor_id(row, resolved, batch.created_by)
+                expected.update(created_by=actor_id, updated_by=actor_id)
+            elif not expected_digest:
+                errors["actor_not_checked_without_account_map"] += 1
+            diff = [key for key, value in expected.items() if getattr(target, key) != value]
+            mismatch_fields.update(diff)
+            row_mismatch = bool(diff)
             for field in COUNTER_FIELDS:
                 source_value = int(values[field])
                 target_value = int(getattr(target, field))
@@ -145,6 +160,8 @@ async def reconcile(source_path: Path, batch_id: UUID):
             if row_mismatch:
                 mismatched_rows += 1
 
+        if expected_digest and actor_digest.hexdigest() != expected_digest:
+            errors["batch_actor_digest_mismatch"] += 1
         target_only_or_stale = len(set(maps_by_hash) - used_hashes)
         summary = {
             "mode": "read_only_reconciliation",
@@ -175,7 +192,7 @@ async def reconcile(source_path: Path, batch_id: UUID):
 async def main():
     args = parse_args()
     try:
-        summary = await reconcile(args.source, args.batch_id)
+        summary = await reconcile(args.source, args.batch_id, args.account_map)
     except RuntimeError as exc:
         print(json.dumps({"status": "aborted", "reason": str(exc)}, ensure_ascii=False), file=sys.stderr)
         raise SystemExit(2) from None

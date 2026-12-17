@@ -1,5 +1,7 @@
 ระบบหน้าบ้าน Next.js/JavaScript สำหรับบันทึกข้อมูลราย ward โดยเรียกข้อมูลผ่าน HTTP API ของ Python backend เท่านั้น ไม่เชื่อมต่อฐานข้อมูลและไม่เก็บ session/CSRF token ใน localStorage
 
+หลังติดตั้ง dependency ตาม lockfile แล้ว build ใช้ Sarabun จาก @fontsource/sarabun ในเครื่อง ดู [การทดสอบ Chromium กับบริการชั่วคราว](../docs/rea/phases/PHASE-12-QA.md)
+
 ## เปิดระบบในเครื่อง
 
 ใช้ Node.js 20.9 ขึ้นไป จาก PowerShell:

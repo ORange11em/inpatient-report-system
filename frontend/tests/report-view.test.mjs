@@ -64,6 +64,15 @@ test("แบ่งคอลัมน์พิมพ์ไม่ทำข้อ�
   assert.deepEqual([...new Set(groups.flat())].sort((a,b)=>a-b),Array.from({length:49},(_,i)=>i));
   assert.equal(printColumnGroups({kind:"occupancy",columns:Array(15)}).length,1);
 });
+test("ใบพิมพ์แยกสาขาทวนหอ ช่วงข้อมูล และประเภทห้องในทุกส่วน", () => {
+  const columns = ["หอผู้ป่วย", "ช่วงข้อมูล", "ห้อง", "คงเหลือ PT", "คงเหลือ NB",
+    "OBS", "NB", "GYN", "SURG", "MED", "PSYCH", "SKIN", "PED", "ORTHO",
+    "EYE", "ENT", "DENT", "NEURO_SURG", "รวมสาขา"];
+  const groups = printColumnGroups({ kind: "specialty", columns });
+  assert.equal(groups.length, 2);
+  for (const group of groups) assert.deepEqual(group.slice(0, 3), [0, 1, 2]);
+  assert.deepEqual(groups.flatMap(group => group.slice(3)), columns.map((_, i) => i).slice(3));
+});
 test("สรุปรายวันใช้คงเหลือเวรล่าสุดต่อหอ ไม่รวมยอดตั้งต้นหลายเวร", () => {
   const wards=[{id:"a"},{id:"b"}],shifts=[{id:73,legacy_shift_id:3,is_active:true},{id:11,legacy_shift_id:1,is_active:true}];
   const entries=[{ward_id:"a",shift_type_id:11,pt_on:10,pt_in:2,amount_bed:20,status:"confirmed"},{ward_id:"a",shift_type_id:73,pt_on:12,pt_in:3,pt_home:1,amount_bed:20,status:"unconfirmed"}];
@@ -73,29 +82,48 @@ test("สรุปรายวันใช้คงเหลือเวรล�
   entries[1].amount_bed=null;assert.equal(dailyReportSummary(entries,wards,shifts,defaultReportFilters()).vacant,null);
   entries.push({...entries[0],shift_type_id:999});assert.equal(dailyReportSummary(entries,wards,shifts,defaultReportFilters()).available,false);
 });
-test("ลิงก์เจาะดูรายละเอียดแผลกดทับรายวันทำงานเฉพาะช่องตัวเลขรายเดือนของหอที่มีสิทธิ์", () => {
-  const wards = [
-    { id: "ward-10", name: "อายุรกรรมชาย", short_name: "อช", legacy_code: "10" },
-    { id: "ward-22", name: "สังเกตุอาการณ์", short_name: null, legacy_code: "22" },
-  ];
-  const valid = pressureDrilldownTarget("pressure", "11/2569", "อายุรกรรมชาย", 50, wards);
+test("ลิงก์รายละเอียดแผลกดทับใช้รหัสหอและสถานะบันทึกของเดือน", () => {
+  const ward = { id: "ward-10", name: "อายุรกรรมชาย", short_name: "อช" };
+  const otherWard = { ...ward, id: "ward-20", short_name: null };
+  const counts = { numerator: 0, denominator: 0 };
+  const valid = pressureDrilldownTarget("11/2569", ward.name, otherWard.id, counts);
   assert.deepEqual(valid, {
-    wardId: "ward-10",
+    wardId: "ward-20",
     wardName: "อายุรกรรมชาย",
     month: "2026-11",
-    href: "/reports?kind=pressure-detail&ward=ward-10&month=2026-11",
+    href: "/reports?kind=pressure-detail&ward=ward-20&month=2026-11",
   });
-  const zeroRate = pressureDrilldownTarget("pressure", "10/2569", "อายุรกรรมชาย", 0, wards);
-  assert.equal(zeroRate?.href, "/reports?kind=pressure-detail&ward=ward-10&month=2026-10");
-  assert.equal(pressureDrilldownTarget("pressure", "11/2569", "อายุรกรรมชาย", null, wards), null);
-  assert.equal(pressureDrilldownTarget("pressure", "รวมปี", "อายุรกรรมชาย", 46.15, wards), null);
-  assert.equal(pressureDrilldownTarget("pressure", "11/2569", "รวมทุกหอที่เลือก", 50, wards), null);
-  assert.equal(pressureDrilldownTarget("pressure", "11/2569", "หอที่ไม่มีสิทธิ์", 50, wards), null);
-  assert.equal(pressureDrilldownTarget("readmission", "11/2569", "อายุรกรรมชาย", 5, wards), null);
+  assert.equal(pressureDrilldownTarget("02/2571", ward.name, ward.id, { numerator: 0, denominator: 5 })?.month, "2028-02");
+  assert.equal(pressureDrilldownTarget("11/2569", ward.name, ward.id, null), null);
+  assert.equal(pressureDrilldownTarget("รวมปี", ward.name, ward.id, counts), null);
+  assert.equal(pressureDrilldownTarget("13/2569", ward.name, ward.id, counts), null);
+  assert.equal(pressureDrilldownTarget("11/2569", "รวมทุกหอที่เลือก", null, counts), null);
+  assert.deepEqual(wardDisplayMeta(ward.name, [ward]), { fullName: ward.name, shortName: ward.short_name });
+  assert.deepEqual(wardDisplayMeta("รวมทุกหอที่เลือก", [ward]), { fullName: "รวมทุกหอที่เลือก", shortName: null });
+});
 
-  assert.deepEqual(wardDisplayMeta("อายุรกรรมชาย", wards), { fullName: "อายุรกรรมชาย", shortName: "อช" });
-  assert.deepEqual(wardDisplayMeta("สังเกตุอาการณ์", wards), { fullName: "สังเกตุอาการณ์", shortName: null });
-  assert.deepEqual(wardDisplayMeta("รวมทุกหอที่เลือก", wards), { fullName: "รวมทุกหอที่เลือก", shortName: null });
+test("ตัวชี้วัดฐานศูนย์ยังแสดงรายงานและส่งออกค่าว่างได้", () => {
+  for (const kind of ["pressure", "readmission"]) {
+    const [title] = reportCatalog[kind];
+    const result = { kind, title, period: "ปีงบประมาณ 2571",
+      columns: ["หอผู้ป่วย", "10/2570", "11/2570"], rows: [["หอสมมติ", null, null]],
+      indicator_rows: [{ ward_id: "ward-10", counts: [{ numerator: 0, denominator: 0 }, null] }] };
+    assert.equal(reportHasData(result), true);
+    assert.equal(reportHasData({ ...result, indicator_rows: [{ ward_id: "ward-10", counts: [null, null] }] }), false);
+    assert.equal(displayedReportCell(null, "10/2570", kind), "—");
+    assert.match(spreadsheetXML(result), /<Data ss:Type="String">หอสมมติ<\/Data><\/Cell>(<Cell><Data ss:Type="String"><\/Data><\/Cell>){2}/);
+  }
+});
+
+test("Excel ส่งออกรายงานกลับมารักษาซ้ำด้วยร้อยละชนิดตัวเลข", () => {
+  const kind = "readmission";
+  const result = { kind, title: reportCatalog[kind][0], filters: { year: 2571 }, period: "ปีงบประมาณ 2571",
+    columns: ["หอผู้ป่วย", "10/2570", "11/2570", "รวมปี"], rows: [["หอสมมติ", null, 12.5, 5]] };
+  const xml = spreadsheetXML(result);
+  assert.match(reportFilename(result), /กลับมารักษาซ้ำ.*2571\.xml$/);
+  assert.match(xml, /กลับมารักษาซ้ำภายใน 28 วัน/);
+  assert.doesNotMatch(xml, /อัตราการครองเตียง/);
+  assert.deepEqual([...xml.matchAll(/ss:Type="Number">([^<]+)</g)].map(match => Number(match[1])), [12.5, 5]);
 });
 
 test("รายงานประจำวันรวมทุกตึก (daily-all) มีช่องลงนามและหมายเหตุท้ายตารางใน XML ส่วนรายงานอื่นไม่มี", () => {
@@ -121,3 +149,108 @@ test("รายงานประจำวันรวมทุกตึก (dai
   assert.doesNotMatch(dailyXml, /พยาบาลเวรตรวจการ/);
   assert.doesNotMatch(dailyXml, /หากไม่มีรายชื่อตึก แสดงว่าในวันดังกล่าว ตึกยังไม่มีการบันทึกข้อมูล/);
 });
+
+test("รายงานทุกตึกเปิดทุกเวรได้และไม่นับเวรนอกแค็ตตาล็อกในความครบถ้วน", () => {
+  const wards = [{ id: "a" }];
+  const shifts = [{ id: 20, legacy_shift_id: 1, is_active: true },
+    { id: 10, legacy_shift_id: 3, is_active: true }, { id: 5, legacy_shift_id: 8, is_active: true }];
+  const entries = [{ ward_id: "a", shift_type_id: 20, amount_bed: 20, pt_on: 12, pt_in: 4 },
+    { ward_id: "a", shift_type_id: 10, amount_bed: 30, pt_on: 16, pt_in: 1 }];
+  const result = dailyReportSummary(entries, wards, shifts, { kind: "daily-all", shift: "all", status: "all" });
+  assert.equal(result.received, 5);
+  assert.equal(result.closing, 17);
+  assert.equal(result.complete.length, 1);
+});
+
+test("รายงานใช้จำนวนทศนิยมของคอลัมน์และแยกศูนย์ออกจากช่องว่างใน Excel", () => {
+  assert.equal(displayedReportCell(1.125, "เฉลี่ยนอน PT", "monthly"), "1.125");
+  assert.equal(displayedReportCell(.5, "เฉลี่ยนอน NB", "monthly"), "0.50");
+  assert.equal(displayedReportCell(100, "ครองเตียง (%)", "census-day"), "100.00");
+  const data = { kind: "daily", title: "ตัวอย่าง", period: "29 กุมภาพันธ์ 2571",
+    columns: ["เตียง", "Patient Day PT"], rows: [[null, 0], [15, 9000000000]] };
+  const xml = spreadsheetXML(data);
+  assert.match(xml, /<Data ss:Type="String"><\/Data><\/Cell><Cell><Data ss:Type="Number">0<\/Data>/);
+  assert.match(xml, /<Data ss:Type="Number">9000000000<\/Data>/);
+});
+
+test("Excel คงชื่อโรงพยาบาล ช่วง ขอบเขต สถานะ และทศนิยมตามคอลัมน์", () => {
+  const result = {
+    kind: "monthly", title: "รายงานประจำเดือน", period: "พฤศจิกายน 2569",
+    scope: "หอ ก & ข", statusText: "ยืนยันแล้ว",
+    columns: ["หอผู้ป่วย", "เฉลี่ยนอน PT", "เฉลี่ยนอน NB", "ครองเตียง (%)", "เตียง"],
+    rows: [["หอ ก", 1, 0, 25.5, null]],
+  };
+  const xml = spreadsheetXML(result);
+  const firstRows = [...xml.matchAll(/<Row><Cell><Data ss:Type="String">([^<]*)<\/Data>/g)]
+    .map(match => match[1]).slice(0, 6);
+  assert.deepEqual(firstRows, [result.title, "โรงพยาบาลอากาศอำนวย", result.period, "หอ ก &amp; ข", result.statusText, "หอผู้ป่วย"]);
+  assert.match(xml, /<Style ss:ID="Decimal2"><NumberFormat ss:Format="#,##0\.00"\/><\/Style>/);
+  assert.match(xml, /<Style ss:ID="Decimal3"><NumberFormat ss:Format="#,##0\.000"\/><\/Style>/);
+  assert.match(xml, /<Cell ss:StyleID="Decimal3"><Data ss:Type="Number">1<\/Data>/);
+  assert.match(xml, /<Cell ss:StyleID="Decimal2"><Data ss:Type="Number">0<\/Data>/);
+  assert.match(xml, /<Cell ss:StyleID="Decimal2"><Data ss:Type="Number">25\.5<\/Data>/);
+  assert.match(xml, /<Cell><Data ss:Type="String"><\/Data><\/Cell><\/Row>/);
+  assert.equal(displayedReportCell(0, "เฉลี่ยนอน NB", "monthly"), "0.00");
+  assert.equal(displayedReportCell(1, "เฉลี่ยนอน PT", "census-month"), "1.00");
+});
+
+test("ใบพิมพ์ R02 ระบุหอและเวรในทุกส่วนของตาราง", () => {
+  const columns = ["หอผู้ป่วย", "เวร", ...Array.from({ length: 20 }, (v, i) => String(i + 1))];
+  const groups = printColumnGroups({ kind: "daily-all", columns });
+  assert.equal(groups.length, 3);
+  for (const group of groups) assert.deepEqual(group.slice(0, 2), [0, 1]);
+  assert.deepEqual(groups.flatMap(group => group.slice(2)), columns.map((_, i) => i).slice(2));
+});
+
+test("R06 แยกยอดศูนย์จากกรณีไม่มีหอและส่งออกขอบเขตพร้อมสถานะ", () => {
+  const result = {kind: "turnover", title: "อัตราหมุนเวียนเตียง", period: "ปีงบประมาณ 2570",
+    scope: "หอ ก & ข", statusText: "ยืนยันแล้ว", columns: ["หอผู้ป่วย","11/2569","รวมปี"],
+    rows: [["รวมทุกหอที่เลือก", null, 0]]};
+  assert.equal(reportHasData(result), false);
+  result.rows.unshift(["หอ ก", 0, 0]);
+  assert.equal(reportHasData(result), true);
+  const xml = spreadsheetXML(result);
+  assert.match(xml, /หอ ก &amp; ข/);
+  assert.match(xml, /ยืนยันแล้ว/);
+  assert.match(xml, /เตียงเวรสุดท้าย/);
+  assert.match(xml, /ss:Type="Number">0</);
+});
+
+test("R07 คงค่า LOS ศูนย์ แยกเดือนที่ไม่มีรับ และบอกตัวหารใน Excel", () => {
+  const rows = [["ก", 0, null, 1.4]];
+  const columns = ["หอผู้ป่วย","10/2569","11/2569","เฉลี่ยปี"];
+  assert.equal(displayedReportCell(0, columns[1], "los"), "0.00");
+  assert.equal(displayedReportCell(null, columns[2], "los"), "—");
+  const xml = spreadsheetXML({kind:"los", rows, columns, title:"LOS", period:"2570", scope:"ก", statusText:"ทั้งหมด"});
+  assert.match(xml, /เวรดึกวันที่ 1/);
+  assert.match(xml, /ss:Type="Number">0<.*ss:Type="String"><\/Data>.*ss:Type="Number">1\.4</);
+});
+
+test("R08 ร้อยละไม่คูณซ้ำและ XML คงชนิดจำนวนเวรที่ขาด", () => {
+  const ward = {name:"ก", months:[
+    {complete:true,bed_rate:75}, {complete:true,bed_rate:110},
+    {complete:false,num_record:89,num_all_record:90,bed_rate:99.99}],
+    fiscal_year:{complete:true,average:0}, previous_fiscal_year:{complete:true,average:null}};
+  const result = occupancyTable({months:["2026-10","2026-11","2026-12"],wards:[ward],total:ward});
+  assert.equal(displayedReportCell(result.rows[0][1], "10/2569", "occupancy"), "75.00");
+  const xml = spreadsheetXML({...result,kind:"occupancy",title:"ครองเตียง",period:"2570",scope:"ก",statusText:"ทั้งหมด"});
+  assert.match(xml, /ss:Type="Number">110</);
+  assert.match(xml, /ss:Type="String">89\/90 เวร</);
+  assert.doesNotMatch(xml, /99\.99|7500/);
+  assert.match(xml, /จำนวนวันปฏิทิน/);
+  assert.doesNotMatch(xml, /สูตรชั่วคราว|รายงานเดิม/);
+  assert.equal(occupancyDelta(ward.fiscal_year, ward.previous_fiscal_year), null);
+});
+
+test("reportHasData ยึดฟิลด์ has_data จาก API ก่อน fallback เพื่อกันตารางเลขศูนย์หรือหอว่าง", () => {
+  assert.equal(reportHasData({ kind: "skill-mix", has_data: false, rows: [["หอ ก", 0, 0], ["รวมทุกหอที่เลือก", 0, 0]] }), false);
+  assert.equal(reportHasData({ kind: "nursing-hours", has_data: false, rows: [["หอ ก", 0, 0]] }), false);
+  assert.equal(reportHasData({ kind: "turnover", has_data: false, rows: [["หอ ก", null, 0, 0, 0], ["รวมทุกหอที่เลือก", null, 0, 0, 0]] }), false);
+  assert.equal(reportHasData({ kind: "productivity", has_data: false, rows: [["หอ ก", 0, 0]] }), false);
+  assert.equal(reportHasData({ kind: "pressure-detail", has_data: false, rows: [["หอ ก", "2026-11-01", null, null, null, "ยังไม่บันทึก"]] }), false);
+  assert.equal(reportHasData({ kind: "occupancy", occupancy: { has_data: false, wards: [{}] } }), false);
+  assert.equal(reportHasData({ kind: "occupancy", has_data: false, occupancy: { has_data: false, wards: [{}] } }), false);
+  assert.equal(reportHasData({ kind: "occupancy", has_data: true, occupancy: { has_data: true, wards: [{}] } }), true);
+  assert.equal(reportHasData({ kind: "skill-mix", has_data: true, rows: [["หอ ก", 0, 0]] }), true);
+});
+

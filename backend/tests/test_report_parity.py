@@ -42,12 +42,14 @@ class ReportParityTests(unittest.TestCase):
         self.assertEqual(row[result['columns'].index('คงเหลือ NB')],3)
         self.assertEqual(entries[-1].nb_move_b,1)
 
-    def test_month_census_print_nb_average_and_group2_opening_follow_their_source_rows(self):
+    def test_month_census_print_nb_average_and_combined_opening_include_group_one(self):
         entries=[self.entry(71,pt_on=10,nb_on=4),self.entry(73,pt_on=10,nb_on=4)]
         for channel in ('screen','print','excel'):
             result=census_report('census-month',entries,self.shifts,self.wards,date(2027,3,1),date(2027,3,31),channel)
             self.assertEqual(result['rows'][0][result['columns'].index('เฉลี่ยนอน NB')],.13)
-            self.assertEqual(result['rows'][-1][result['columns'].index('ยกมา PT')],0)
+            # Legacy reset the opening accumulator before the group 2 loop.
+            # The monthly report's combined row includes the group 1 opening of 10.
+            self.assertEqual(result['rows'][-1][result['columns'].index('ยกมา PT')],10)
             self.assertEqual(result['rows'][-2][result['columns'].index('ยกมา PT')],10)
 
 

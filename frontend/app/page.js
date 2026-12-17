@@ -10,7 +10,7 @@ import "@/styles/home.css";
 
 const blank = {title:"", body:"", published:false};
 export default function HomePage() {
-  const {user, csrfToken} = useAuth();
+  const {user, csrfToken, status} = useAuth();
   const [news, setNews] = useState([]);
   const [newsQuery, setNewsQuery] = useState("");
   const [draft, setDraft] = useState(null);
@@ -21,9 +21,15 @@ export default function HomePage() {
   const [notice, setNotice] = useState("");
   const [newsRetry, setNewsRetry] = useState(0);
   useEffect(() => {
+    if (status !== "authenticated") return;
+    let active = true;
     setLoading(true); setError("");
-    apiRequest("/news").then(setNews).catch(e => setError(getErrorMessage(e))).finally(() => setLoading(false));
-  }, [newsRetry]);
+    apiRequest("/news")
+      .then(items => { if (active) setNews(items); })
+      .catch(e => { if (active) setError(getErrorMessage(e)); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [status, newsRetry]);
   async function save(event) {
     event.preventDefault(); setBusy(true); setError("");
     const {title,body,published} = draft;
@@ -54,11 +60,11 @@ export default function HomePage() {
     : news;
   const announcements = <Card title="ข่าวประกาศ" description="ข่าวสารสำหรับหอผู้ป่วย" actions={user?.is_admin && <Button variant="secondary" icon="plus" onClick={() => { setError(""); setDraft({...blank}); }} disabled={busy}>เพิ่มข่าว</Button>}>
     {!loading && !error && news.length > 3 && <div className="home-news-search"><TextInput label="ค้นหาข่าวประกาศ" type="search" placeholder="พิมพ์หัวข้อหรือเนื้อหาข่าว" value={newsQuery} onChange={e => setNewsQuery(e.target.value)} /></div>}
-    {loading ? <Skeleton label="กำลังโหลดข่าวประกาศ" lines={5} /> : error && !news.length ? <ErrorState description={error} onRetry={() => setNewsRetry(value => value + 1)} /> : !news.length ? <EmptyState title="ยังไม่มีข่าวประกาศ" description="ข่าวสารใหม่จะแสดงที่นี่เมื่อมีการเผยแพร่" /> : !visibleNews.length ? <EmptyState title="ไม่พบข่าวประกาศที่ค้นหา" description="ลองเปลี่ยนคำค้นหาหรือล้างช่องค้นหา" action={<Button variant="secondary" onClick={() => setNewsQuery("")}>ล้างคำค้นหา</Button>} /> : <div className="home-news-list">{visibleNews.map(item => <article key={item.id} className="home-news-item"><details><summary><span className="home-news-title">{item.title}</span><span className="home-news-preview">{item.body}</span><span className="home-news-date">{formatThaiDate(todayISO(new Date(item.created_at)), { month: "long" })}{!item.published && <span className="ui-badge ui-tone--neutral">ฉบับร่าง</span>}</span></summary><p className="home-news-body">{item.body}</p><p className="ui-field-hint home-news-publisher">ผู้ประกาศ: {item.publisher_username || "ไม่พบข้อมูลผู้ประกาศเดิม"}</p></details>{user?.is_admin && <div className="ui-actions"><Button disabled={busy} variant="ghost" icon="edit" onClick={() => { setError(""); setDraft({...item}); }}>แก้ไขข่าว</Button><Button disabled={busy} variant="ghost" className="ui-tone--danger" icon="close" onClick={() => { setError(""); setDeleting(item); }}>ลบข่าว</Button></div>}</article>)}</div>}
+    {loading ? <Skeleton label="กำลังโหลดข่าวประกาศ" lines={5} /> : error && !news.length ? <ErrorState description={error} onRetry={() => setNewsRetry(value => value + 1)} /> : !news.length ? <EmptyState title="ยังไม่มีข่าวประกาศ" description="ข่าวสารใหม่จะแสดงที่นี่เมื่อมีการเผยแพร่" /> : !visibleNews.length ? <EmptyState title="ไม่พบข่าวประกาศที่ค้นหา" description="ลองเปลี่ยนคำค้นหาหรือล้างช่องค้นหา" action={<Button variant="secondary" onClick={() => setNewsQuery("")}>ล้างคำค้นหา</Button>} /> : <div className="home-news-list">{visibleNews.map(item => <article key={item.id} className="home-news-item"><details><summary><span className="home-news-title">{item.title}</span><span className="home-news-preview">{item.body}</span><span className="home-news-date">{formatThaiDate(todayISO(new Date(item.created_at)), { month: "long" })}{!item.published && <span className="ui-badge ui-tone--neutral">ฉบับร่าง</span>}</span></summary><p className="home-news-body">{item.body}</p><p className="ui-field-hint home-news-publisher">ผู้ประกาศ: {item.publisher_username || "ไม่ระบุ"}</p></details>{user?.is_admin && <div className="ui-actions"><Button disabled={busy} variant="ghost" icon="edit" onClick={() => { setError(""); setDraft({...item}); }}>แก้ไขข่าว</Button><Button disabled={busy} variant="ghost" className="ui-tone--danger" icon="close" onClick={() => { setError(""); setDeleting(item); }}>ลบข่าว</Button></div>}</article>)}</div>}
     {error && !draft && !deleting && news.length > 0 && <p role="alert" className="ui-field-error">{error}</p>}
   </Card>;
   return <AppShell><Dashboard {...{ announcements }} /><Dialog open={Boolean(draft && user?.is_admin)} onClose={() => { if (!busy) setDraft(null); }} title={draft?.id ? "แก้ไขข่าวประกาศ" : "เพิ่มข่าวประกาศ"} busy={busy}>{draft && user?.is_admin && <form onSubmit={save} className="home-news-form"><fieldset className="plain-fields" disabled={busy}>
-    <TextInput required label="หัวข้อข่าว" maxLength={240} value={draft.title} onChange={e => setDraft({...draft,title:e.target.value})} />
+    <TextInput required label="หัวข้อข่าว" maxLength={255} value={draft.title} onChange={e => setDraft({...draft,title:e.target.value})} />
     <FormField label="รายละเอียด" required>{field => <textarea {...field} className="ui-input" rows={6} value={draft.body} onChange={e => setDraft({...draft,body:e.target.value})} />}</FormField>
     <label className="home-publish"><input type="checkbox" checked={draft.published} onChange={e => setDraft({...draft,published:e.target.checked})} /> เผยแพร่ให้หอผู้ป่วย</label>
     {error && <p role="alert" className="ui-field-error">{error}</p>}<div className="ui-actions"><Button type="submit" icon="save" loading={busy}>บันทึกข่าว</Button><Button variant="secondary" disabled={busy} onClick={() => setDraft(null)}>ยกเลิก</Button></div>
