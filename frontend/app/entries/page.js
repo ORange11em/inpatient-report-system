@@ -335,29 +335,23 @@ export default function EntriesPage() {
             <div className="entry-data-rows" style={{ "--entry-columns": 2 }}>{flowFields.filter(([key]) => ["in", "move"].includes(key)).map(([key,, label]) => <EntryFieldRow key={key} label={label}>{groups.map(group => input(`${group}_${key}`, `${label} ${group.toUpperCase()}`))}</EntryFieldRow>)}</div>
           </EntrySection>
           <EntrySection number={3} title="รับและจำหน่ายในวันเดียวกัน (A&D)" summary={<EntryFlowSummary values={values} codes={["ad"]} />} className="entry-flow-section entry-ad">
-            <div className="entry-data-rows" style={{ "--entry-columns": 1 }}><EntryFieldRow label="เข้า-ออกวันเดียว (บวกวันนอน · ไม่หักคงเหลือ)">{groups.map(group => input(`${group}_ad`, `A&D ${group.toUpperCase()}`))}</EntryFieldRow></div>
+            <div className="entry-data-rows" style={{ "--entry-columns": 1 }}><EntryFieldRow label="จำนวนผู้ป่วย">{groups.map(group => input(`${group}_ad`, `A&D ${group.toUpperCase()}`))}</EntryFieldRow></div>
           </EntrySection>
         </div>
-        <EntrySection number={4} title="การจำหน่าย (หักออกจากยอดคงเหลือ)" summary={<EntryFlowSummary values={values} codes={["home", "move_b", "send", "dead", "non_voluntary"]} />} className="entry-flow-section entry-discharge-section">
+        <EntrySection number={4} title="การจำหน่าย" summary={<EntryFlowSummary values={values} codes={["home", "move_b", "send", "dead", "non_voluntary"]} />} className="entry-flow-section entry-discharge-section">
           <div className="entry-discharge-grid">
             <div className="entry-discharge-general">
               <div className="entry-subcard-header">
-                <span className="entry-subcard-title">จำหน่ายทั่วไป (4 ทาง)</span>
-                <span className="entry-subcard-hint">กลับบ้าน · ย้ายตึก · ตาย · ไม่สมัครใจอยู่</span>
+                <span className="entry-subcard-title">จำหน่ายทั่วไป</span>
               </div>
               <div className="entry-data-rows" style={{ "--entry-columns": 4 }}>{flowFields.filter(([key]) => ["home", "move_b", "dead", "non_voluntary"].includes(key)).map(([key,, label]) => <EntryFieldRow key={key} label={label}>{groups.map(group => input(`${group}_${key}`, `${label} ${group.toUpperCase()}`))}</EntryFieldRow>)}</div>
             </div>
             <div className="entry-refer-group" aria-label="การจำหน่ายแบบส่งต่อ">
               <div className="entry-refer-header">
-                <div>
-                  <span className="entry-refer-title">จำหน่ายแบบส่งต่อ (Refer — แยก 3 ประเภทคิดภาระงาน)</span>
-                </div>
+                <span className="entry-refer-title">ส่งต่อ (แยกประเภท)</span>
                 <span className="entry-refer-summary">รวมส่งต่อ {groups.map(group => <strong key={group}>{group.toUpperCase()} {review.refer[group] == null ? "—" : formatThaiNumber(review.refer[group])}</strong>)}</span>
               </div>
-              <div className="entry-data-rows" style={{ "--entry-columns": referSubtypeFields.length }}>{referSubtypeFields.map(([key, label]) => {
-                const weightNote = key === "send_intubated" ? "+7.5 ชม./ราย" : key === "send_ambulance" ? "+1.5 ชม./ราย" : "ไม่บวกเพิ่ม";
-                return <EntryFieldRow key={key} label={<span className="entry-refer-label"><span>{label}</span><small className={`entry-refer-badge entry-refer-badge--${key}`}>{weightNote}</small></span>}>{groups.map(group => input(`${group}_${key}`, `${label} ${group.toUpperCase()}`))}</EntryFieldRow>;
-              })}</div>
+              <div className="entry-data-rows" style={{ "--entry-columns": referSubtypeFields.length }}>{referSubtypeFields.map(([key, label]) => <EntryFieldRow key={key} label={label}>{groups.map(group => input(`${group}_${key}`, `${label} ${group.toUpperCase()}`))}</EntryFieldRow>)}</div>
             </div>
           </div>
         </EntrySection>

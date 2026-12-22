@@ -147,20 +147,15 @@
   .daily-entry-form[data-keyboard-open="true"] .entry-confirm-hint { display: none; }
 }
 
-.entry-discharge-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); }
-.entry-discharge-general { padding: var(--space-3); border: var(--border-width) solid var(--color-border); border-radius: var(--radius-control); background: var(--color-surface); display: grid; gap: var(--space-3); align-content: space-between; }
-.entry-subcard-header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--space-2); padding-bottom: var(--space-2); border-bottom: var(--border-width) solid var(--color-border); font-size: var(--text-sm); }
-.entry-subcard-title { font-weight: var(--weight-semibold); color: var(--color-text); }
-.entry-subcard-hint { font-size: var(--text-xs, var(--text-sm)); color: var(--color-muted); }
-.entry-refer-group { padding: var(--space-3); border: var(--border-width) solid var(--color-primary-border, var(--color-border)); border-radius: var(--radius-control); background: var(--color-primary-soft, var(--color-subtle)); display: grid; gap: var(--space-3); align-content: space-between; }
-.entry-refer-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); padding-bottom: var(--space-2); border-bottom: var(--border-width) solid var(--color-border); font-size: var(--text-sm); }
-.entry-refer-title { font-weight: var(--weight-semibold); color: var(--color-primary, var(--color-text)); }
-.entry-refer-summary { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); padding: 0.15rem var(--space-2); border-radius: var(--radius-control); background: var(--color-surface); border: var(--border-width) solid var(--color-border); color: var(--color-muted); font-size: var(--text-xs, var(--text-sm)); font-variant-numeric: tabular-nums; }
+.entry-discharge-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); }
+.entry-discharge-general { padding: var(--space-2) var(--space-3); border: var(--border-width) solid var(--color-border); border-radius: var(--radius-control); background: var(--color-surface); display: grid; gap: var(--space-2); align-content: space-between; }
+.entry-subcard-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); font-size: var(--text-xs, var(--text-sm)); }
+.entry-subcard-title { font-weight: var(--weight-semibold); color: var(--color-muted); }
+.entry-refer-group { padding: var(--space-2) var(--space-3); border: var(--border-width) solid var(--color-border); border-radius: var(--radius-control); background: var(--color-subtle); display: grid; gap: var(--space-2); align-content: space-between; }
+.entry-refer-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); font-size: var(--text-xs, var(--text-sm)); }
+.entry-refer-title { font-weight: var(--weight-semibold); color: var(--color-text); }
+.entry-refer-summary { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); color: var(--color-muted); font-variant-numeric: tabular-nums; }
 .entry-refer-summary strong { color: var(--color-text); }
-.entry-refer-label { display: flex; flex-direction: column; align-items: flex-start; gap: 0.2rem; }
-.entry-refer-badge { display: inline-block; padding: 0.1rem 0.4rem; border-radius: 999px; font-size: 0.72rem; font-weight: var(--weight-semibold); line-height: 1.3; background: var(--color-surface); color: var(--color-muted); border: var(--border-width) solid var(--color-border); }
-.entry-refer-badge--send_ambulance { color: var(--color-primary); border-color: var(--color-primary); }
-.entry-refer-badge--send_intubated { color: var(--color-danger, #b42318); background: var(--color-danger-soft, #fef3f2); border-color: var(--color-danger, #b42318); }
 .entry-bed-lock-hint { margin: var(--space-2) 0 0; }
 .entry-review-workload { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); margin: 0 0 var(--space-3); font-size: var(--text-sm); color: var(--color-muted); font-variant-numeric: tabular-nums; }
 .entry-review-workload strong { color: var(--color-text); }
