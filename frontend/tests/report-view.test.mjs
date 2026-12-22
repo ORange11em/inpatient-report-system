@@ -9,8 +9,8 @@ test("รายงานที่มีแต่ชื่อหอกับ null
   assert.equal(reportHasData({kind:"occupancy",occupancy:{wards:[]}}),false);
 });
 
-test("คงรายงาน 15 ประเภท และแปลงชื่อไฟล์ทั้งวัน/เดือน/ช่วง/ปีงบประมาณเป็น พ.ศ.", () => {
-  assert.equal(Object.keys(reportCatalog).length,15);
+test("คงรายงาน 16 ประเภท และแปลงชื่อไฟล์ทั้งวัน/เดือน/ช่วง/ปีงบประมาณเป็น พ.ศ.", () => {
+  assert.equal(Object.keys(reportCatalog).length,16);
   for (const kind of Object.keys(reportCatalog)) {
     const filters=defaultReportFilters(kind,"2026-11-19"),result={kind,title:reportCatalog[kind][0],filters};
     const filename=reportFilename(result);
@@ -252,5 +252,34 @@ test("reportHasData ยึดฟิลด์ has_data จาก API ก่อน
   assert.equal(reportHasData({ kind: "occupancy", has_data: false, occupancy: { has_data: false, wards: [{}] } }), false);
   assert.equal(reportHasData({ kind: "occupancy", has_data: true, occupancy: { has_data: true, wards: [{}] } }), true);
   assert.equal(reportHasData({ kind: "skill-mix", has_data: true, rows: [["หอ ก", 0, 0]] }), true);
+});
+
+test("productivity-fiscal แปลงคอลัมน์ปีงบ แยกช่องทาง และส่งออก Excel XML ทศนิยม 2 ตำแหน่ง", () => {
+  assert.deepEqual(reportCatalog["productivity-fiscal"], ["ผลผลิตทางการพยาบาลรายปีงบประมาณ (Productivity รอบปี)", "year"]);
+  const columns = ["หอผู้ป่วย", "10/2568", "11/2568", "รวมปี (%)"];
+  const result = {
+    kind: "productivity-fiscal",
+    title: reportCatalog["productivity-fiscal"][0],
+    period: "ปีงบประมาณ 2569",
+    scope: "ทุกหอที่มีสิทธิ์",
+    statusText: "สถานะข้อมูล: ทั้งหมด",
+    filters: { kind: "productivity-fiscal", year: 2569 },
+    columns,
+    rows: [["หอพิเศษ 28", 171.43, 0, 112.5]],
+    channels: {
+      print: { columns, rows: [["หอพิเศษ 28", 107.14, 0, 80.36]] },
+      excel: { columns, rows: [["หอพิเศษ 28", 107.14, 0, 80.36]] },
+    },
+    has_data: true,
+  };
+  assert.equal(reportColumnLabel("10/2568"), "ต.ค. 68");
+  assert.equal(displayedReportCell(112.5, "รวมปี (%)", "productivity-fiscal"), "112.50");
+  assert.equal(reportFilename(result), "ผลผลิตทางการพยาบาลรายปีงบประมาณ (Productivity รอบปี)_ปีงบ2569.xml");
+  assert.equal(reportForChannel(result, "print").rows[0][3], 80.36);
+  const xml = spreadsheetXML(reportForChannel(result, "excel"));
+  assert.match(xml, /ผลผลิตทางการพยาบาลรายปีงบประมาณ \(Productivity รอบปี\)/);
+  assert.match(xml, /ต\.ค\. 68/);
+  assert.match(xml, /ss:StyleID="Decimal2"><Data ss:Type="Number">80\.36<\/Data>/);
+  assert.doesNotMatch(xml, /112\.5/);
 });
 

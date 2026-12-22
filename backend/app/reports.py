@@ -13,9 +13,9 @@ from app.occupancy import EXCLUDED_LEGACY_WARD_CODES, fiscal_year_months
 from app.schemas import COUNTER_FIELDS, SPECIALTY_CODES
 
 ReportKind = Literal["daily", "daily-all", "monthly", "census-day", "census-month", "turnover", "los",
-                     "productivity", "specialty", "skill-mix", "nursing-hours", "pressure", "pressure-detail", "readmission"]
+                     "productivity", "productivity-fiscal", "specialty", "skill-mix", "nursing-hours", "pressure", "pressure-detail", "readmission"]
 ReportChannel = Literal["screen", "print", "excel"]
-FISCAL = {"turnover", "los", "skill-mix", "nursing-hours", "pressure", "readmission"}
+FISCAL = {"turnover", "los", "productivity-fiscal", "skill-mix", "nursing-hours", "pressure", "readmission"}
 INDICATOR_FIELDS = {
     "pressure": ("stage2_4_cases", "at_risk_patient_days", 1000),
     "readmission": ("readmit_count", "discharge_count", 100),
@@ -274,39 +274,122 @@ def fiscal_report(kind, records, shifts, wards, year):
     return result
 
 
+REFER_WORKLOAD_HOURS = {
+    "send_self": 0.0,
+    "send_ambulance": 1.5,
+    "send_intubated": 7.5,
+}
+REFER_WORKLOAD_FIELDS = tuple(f"pt_{key}" for key in REFER_WORKLOAD_HOURS)
+
+
+def extra_refer_workload_hours(counts):
+    return (
+        (counts["pt_send_self"] or 0) * REFER_WORKLOAD_HOURS["send_self"]
+        + (counts["pt_send_ambulance"] or 0) * REFER_WORKLOAD_HOURS["send_ambulance"]
+        + (counts["pt_send_intubated"] or 0) * REFER_WORKLOAD_HOURS["send_intubated"]
+    )
+
+
+def productivity_monthly_weights(ward, channel="screen"):
+    # Only the screen's monthly formula includes ward 28 in the exception.
+    special = ward.legacy_code in {"12", "13"} or (channel == "screen" and ward.legacy_code == "28")
+    top = 12 if special else 7.5
+    return (top, top, 5.5, 3.5, 1.5)
+
+
+def productivity_hours(counts, weights):
+    staff_hours = 7 * sum(counts[key] for key in STAFF)
+    workload = sum(counts[key] * weight for key, weight in zip(TYPES, weights))
+    extra_refer_hours = extra_refer_workload_hours(counts)
+    nursing_hours = (workload / 3.0) + extra_refer_hours
+    return nursing_hours, staff_hours, workload, extra_refer_hours
+
+
+def productivity_value(counts, weights):
+    nursing_hours, staff_hours, workload, extra_refer_hours = productivity_hours(counts, weights)
+    if not staff_hours:
+        return 0
+    if extra_refer_hours == 0:
+        return workload * 100 / (3 * staff_hours)
+    return (nursing_hours / staff_hours) * 100
+
+
 def productivity_report(entries, shifts, wards, start, channel="screen"):
     """R09 uses three shifts even on incomplete days and seven hours per staff shift."""
-    def value(counts, weights):
-        hours = 7 * sum(counts[key] for key in STAFF)
-        if not hours:
-            return 0
-        workload = sum(counts[key] * weight for key, weight in zip(TYPES, weights))
-        return workload * 100 / (3 * hours)
-
     days = range(1, month_end(start).day + 1)
     daily = defaultdict(Counter)
     for entry in entries:
         counts = daily[entry.ward_id, entry.service_date.day]
-        for key in TYPES + STAFF:
-            counts[key] += getattr(entry, key) or 0
+        for key in (*TYPES, *STAFF, *REFER_WORKLOAD_FIELDS):
+            counts[key] += getattr(entry, key, 0) or 0
 
     rows = []
     for ward in wards.values():
-        # Only the screen's monthly formula includes ward 28 in the exception.
-        special = ward.legacy_code in {"12", "13"} or (channel == "screen" and ward.legacy_code == "28")
-        top = 12 if special else 7.5
-        monthly_weights = (top, top, 5.5, 3.5, 1.5)
+        monthly_weights = productivity_monthly_weights(ward, channel)
         daily_weights = (12, 7.5, 5.5, 3.5, 1.5) if channel == "screen" else monthly_weights
         month = Counter()
         row = [ward.name]
         for day in days:
             counts = daily[ward.id, day]
             month.update(counts)
-            row.append(value(counts, daily_weights))
-        row.append(value(month, monthly_weights))
+            row.append(productivity_value(counts, daily_weights))
+        row.append(productivity_value(month, monthly_weights))
         rows.append(row)
     result = table(["หอผู้ป่วย", *map(str, days), "รวมเดือน (%)"], rows)
     result["has_data"] = bool(wards) and any(entry.ward_id in wards for entry in entries)
+    return result
+
+
+def productivity_fiscal_report(entries, shifts, wards, year, channel="screen"):
+    """Fiscal-year Productivity (Oct–Sep): each month and annual total use summed nursing hours / staff hours."""
+    months = fiscal_year_months(year)
+    displayed_months = set(months)
+    monthly = defaultdict(Counter)
+    for entry in entries:
+        month_key = (entry.service_date.year, entry.service_date.month)
+        if month_key not in displayed_months:
+            continue
+        counts = monthly[entry.ward_id, month_key]
+        for key in (*TYPES, *STAFF, *REFER_WORKLOAD_FIELDS):
+            counts[key] += getattr(entry, key, 0) or 0
+
+    rows = []
+    total_month_nursing = defaultdict(float)
+    total_month_staff = defaultdict(int)
+    total_year_nursing = 0.0
+    total_year_staff = 0
+
+    for ward in wards.values():
+        weights = productivity_monthly_weights(ward, channel)
+        year_counts = Counter()
+        row = [ward.name]
+        for month_key in months:
+            counts = monthly[ward.id, month_key]
+            year_counts.update(counts)
+            nursing_hours, staff_hours, _, _ = productivity_hours(counts, weights)
+            total_month_nursing[month_key] += nursing_hours
+            total_month_staff[month_key] += staff_hours
+            row.append(productivity_value(counts, weights))
+        ward_year_nursing, ward_year_staff, _, _ = productivity_hours(year_counts, weights)
+        total_year_nursing += ward_year_nursing
+        total_year_staff += ward_year_staff
+        row.append(productivity_value(year_counts, weights))
+        rows.append(row)
+
+    if len(wards) > 1:
+        total_row = ["รวมทุกหอที่เลือก"]
+        for month_key in months:
+            staff_hours = total_month_staff[month_key]
+            total_row.append((total_month_nursing[month_key] / staff_hours) * 100 if staff_hours else 0)
+        total_row.append((total_year_nursing / total_year_staff) * 100 if total_year_staff else 0)
+        rows.append(total_row)
+
+    columns = ["หอผู้ป่วย", *[f"{m:02}/{y + 543}" for y, m in months], "รวมปี (%)"]
+    result = table(columns, rows)
+    result["has_data"] = bool(wards) and any(
+        entry.ward_id in wards and (entry.service_date.year, entry.service_date.month) in displayed_months
+        for entry in entries
+    )
     return result
 
 
@@ -358,7 +441,7 @@ async def specialty_report(db, entries, shifts, wards, start, end):
     return table(["หอผู้ป่วย","ช่วงข้อมูล","ห้อง","คงเหลือ PT","คงเหลือ NB", *[s.upper() for s in SPECIALTY_CODES],"รวมสาขา"], rows)
 
 
-async def build_report(db, kind, wards, selected, through, shift_id, status, channel="screen"):
+async def build_report(db, kind, wards, selected, through, shift_id, status, channel="screen", bed_fallback_resolver=None):
     start, end = selected, selected
     if kind in FISCAL:
         start, end = date(selected.year-1,10,1), date(selected.year,9,30)
@@ -382,11 +465,15 @@ async def build_report(db, kind, wards, selected, through, shift_id, status, cha
     else:
         query = query.order_by(day, model.ward_id)
     records = (await db.scalars(query)).all()
+    if model is DailyEntry and bed_fallback_resolver is not None:
+        records = bed_fallback_resolver(records)
     if model is DailyEntry and kind == "monthly" and status != "all":
         # The legacy monthly report filters the date list, then its inner
         # `ORDER BY ... AND i_status=...` leaves every shift on that date in.
         matching_days = {(e.ward_id, e.service_date) for e in records if e.status == status}
         records = [e for e in records if (e.ward_id, e.service_date) in matching_days]
+    if kind == "productivity-fiscal":
+        return productivity_fiscal_report(records, shifts, wards, selected.year, channel)
     if kind in FISCAL:
         return fiscal_report(kind, records, shifts, wards, selected.year)
     if kind == "pressure-detail":

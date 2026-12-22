@@ -3,7 +3,7 @@ from datetime import date
 from types import SimpleNamespace
 from unittest import TestCase
 
-from app.reports import productivity_report
+from app.reports import productivity_fiscal_report, productivity_report
 from app.schemas import COUNTER_FIELDS
 
 
@@ -63,3 +63,69 @@ class ProductivityTests(TestCase):
         for channel in ("screen", "print", "excel"):
             row = self.rows([entry], ["28"], channel)[0]
             self.assertEqual((row[1], row[-1]), (3.13, 3.13))
+
+
+class ProductivityFiscalTests(TestCase):
+    shifts = {i: SimpleNamespace(legacy_shift_id=i) for i in (1, 2, 3)}
+
+    def entry(self, code, service_date, shift=1, **values):
+        fields = dict.fromkeys(COUNTER_FIELDS, 0)
+        fields.update(values)
+        return SimpleNamespace(
+            ward_id=code,
+            service_date=service_date,
+            shift_type_id=shift,
+            amount_bed=20,
+            **fields,
+        )
+
+    def test_fiscal_columns_channels_and_weighted_annual_total(self):
+        # Fiscal year 2026: Oct 2025 (10/2568) .. Sep 2026 (09/2569)
+        wards = {
+            "10": SimpleNamespace(id="10", name="หอปกติ", legacy_code="10"),
+            "28": SimpleNamespace(id="28", name="หอพิเศษ 28", legacy_code="28"),
+        }
+        # Month 1 (Oct 2025): 1 shift with 1 staff (7h), patient_type5=3
+        #   normal weight 7.5 => 22.5/3 = 7.5h => 107.14%
+        #   special weight 12 => 36/3 = 12h => 171.43%
+        # Month 12 (Sep 2026): 1 shift with 3 staff (21h), patient_type5=3 + 1 intubated refer (+7.5h)
+        #   normal weight 7.5 => 7.5 + 7.5 = 15h / 21h = 71.43%
+        #   special weight 12 => 12 + 7.5 = 19.5h / 21h = 92.86%
+        # Annual total (summed hours, NOT average of monthly %):
+        #   normal: (7.5 + 15) / (7 + 21) = 22.5 / 28 = 80.36%
+        #   special: (12 + 19.5) / (7 + 21) = 31.5 / 28 = 112.50%
+        entries = [
+            self.entry("10", date(2025, 10, 5), patient_type5=3, em_rn=1),
+            self.entry("10", date(2026, 9, 10), patient_type5=3, em_rn=3, pt_send_intubated=1),
+            self.entry("28", date(2025, 10, 5), patient_type5=3, em_rn=1),
+            self.entry("28", date(2026, 9, 10), patient_type5=3, em_rn=3, pt_send_intubated=1),
+        ]
+
+        expected_columns = [
+            "หอผู้ป่วย",
+            "10/2568", "11/2568", "12/2568", "01/2569", "02/2569", "03/2569",
+            "04/2569", "05/2569", "06/2569", "07/2569", "08/2569", "09/2569",
+            "รวมปี (%)",
+        ]
+
+        for channel in ("screen", "print", "excel"):
+            with self.subTest(channel=channel):
+                report = productivity_fiscal_report(entries, self.shifts, wards, 2026, channel)
+                self.assertEqual(report["columns"], expected_columns)
+                self.assertTrue(report["has_data"])
+                ward10, ward28, total_row = report["rows"]
+                self.assertEqual((ward10[1], ward10[12], ward10[13]), (107.14, 71.43, 80.36))
+                if channel == "screen":
+                    self.assertEqual((ward28[1], ward28[12], ward28[13]), (171.43, 92.86, 112.5))
+                    # Combined: Oct=(7.5+12)/14=139.29, Sep=(15+19.5)/42=82.14, Year=(22.5+31.5)/56=96.43
+                    self.assertEqual((total_row[1], total_row[12], total_row[13]), (139.29, 82.14, 96.43))
+                else:
+                    self.assertEqual((ward28[1], ward28[12], ward28[13]), (107.14, 71.43, 80.36))
+                    self.assertEqual((total_row[1], total_row[12], total_row[13]), (107.14, 71.43, 80.36))
+
+    def test_fiscal_has_data_false_when_no_matching_fiscal_entries(self):
+        wards = {"10": SimpleNamespace(id="10", name="หอปกติ", legacy_code="10")}
+        outside = [self.entry("10", date(2025, 9, 30), patient_type5=3, em_rn=1)]
+        report = productivity_fiscal_report(outside, self.shifts, wards, 2026, "screen")
+        self.assertFalse(report["has_data"])
+        self.assertEqual(report["rows"], [["หอปกติ", *([0] * 13)]])

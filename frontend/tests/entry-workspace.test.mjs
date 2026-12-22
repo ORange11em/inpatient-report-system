@@ -1,12 +1,14 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { changedFields, draftScope, draftKey, makeDraft, readDraft, DRAFT_MAX_AGE, entryReview } from "../lib/entry-workspace.mjs";
+import { changedFields, draftScope, draftKey, makeDraft, readDraft, DRAFT_PREFIX, DRAFT_MAX_AGE, entryReview } from "../lib/entry-workspace.mjs";
+import { REFER_WORKLOAD_HOURS, extraReferWorkloadHours, patientDays, shiftProductivityPreview } from "../lib/census.js";
 const selection = { ward_id: "example-ward", service_date: "2026-11-19", shift_type_id: "13" };
 const scope = draftScope("example-user", selection);
 const key = draftKey(scope, { id: "example-entry", version: 3 });
 const baseline = { pt_on: 10, amount_bed: 20, readmit_count: "", discharge_count: "" };
 const now = 1800000000000;
 test("ค่าค้างแยกบัญชี หอ วัน เวร รายการ และเวอร์ชัน", () => {
+  assert.equal(DRAFT_PREFIX, "inpatient-entry-draft:v2:");
   assert.notEqual(draftScope("another-user", selection), scope);
   for (const field of Object.keys(selection)) assert.notEqual(draftScope("example-user", { ...selection, [field]: "different" }), scope);
   assert.notEqual(draftKey(scope, { id: "example-entry", version: 4 }), key);
@@ -41,4 +43,44 @@ test("คำเตือนติดลบ เกินเตียง และ
   assert.ok(entryReview({ ...counts, amount_bed: 5 }).warnings.some(w => w.key === "pt-beds"));
   assert.ok(entryReview({ ...counts, patient_type5: 1 }).warnings.some(w => w.key === "types"));
   assert.equal(entryReview({ ...counts, pt_on: "" }).closing.pt, null);
+});
+test("แยกส่งต่อ 3 ช่องย่อย รวมยอด หักคงเหลือ และคำนวณ preview ภาระงานส่งต่อเพิ่ม", () => {
+  assert.deepEqual(REFER_WORKLOAD_HOURS, { send_self: 0, send_ambulance: 1.5, send_intubated: 7.5 });
+  const withSubtypes = {
+    ...counts,
+    pt_send: 0,
+    pt_send_self: 1,
+    pt_send_ambulance: 2,
+    pt_send_intubated: 1,
+    nb_send: 0,
+    nb_send_self: 0,
+    nb_send_ambulance: 1,
+    nb_send_intubated: 0,
+    patient_type1: 0,
+    patient_type4: 3,
+    em_rn: 2,
+  };
+  const reviewed = entryReview(withSubtypes);
+  assert.deepEqual(reviewed.refer, { pt: 4, nb: 1 });
+  // PT: 10 + 2 + 1 - (1 + 1 + 4) = 7, NB: 1 - 1 = 0
+  assert.deepEqual(reviewed.closing, { pt: 7, nb: 0 });
+  assert.equal(patientDays(withSubtypes, "pt"), 106);
+  // Extra refer hours: 1*0 + 2*1.5 + 1*7.5 = 10.5
+  assert.equal(extraReferWorkloadHours(withSubtypes), 10.5);
+  // (3 * 7.5 / 3 + 10.5) / 14 * 100 = 18 / 14 * 100 = 128.5714...
+  assert.equal(Number(reviewed.workload.productivity.toFixed(2)), 128.57);
+  // Baseline without refer workload
+  const baselinePreview = shiftProductivityPreview({ ...withSubtypes, pt_send_self: 0, pt_send_ambulance: 0, pt_send_intubated: 0 });
+  assert.equal(baselinePreview.extraReferHours, 0);
+  assert.equal(Number(baselinePreview.productivity.toFixed(2)), 53.57);
+  // Shift metrics preview: closing PT=7, discharged PT=6 (home 1 + move_b 1 + refer 4), beds=20
+  assert.equal(reviewed.metrics.occupancy, 35);
+  assert.equal(reviewed.metrics.turnover, 0.3);
+  assert.equal(Number(reviewed.metrics.productivity.toFixed(2)), 128.57);
+  assert.equal(reviewed.metrics.extraReferHours, 10.5);
+  // When beds or staff missing, metrics stay null
+  const noBeds = entryReview({ ...withSubtypes, amount_bed: "", em_rn: 0 });
+  assert.equal(noBeds.metrics.occupancy, null);
+  assert.equal(noBeds.metrics.turnover, null);
+  assert.equal(noBeds.metrics.productivity, null);
 });

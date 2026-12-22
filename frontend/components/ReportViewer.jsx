@@ -14,7 +14,7 @@ import "@/styles/reports.css";
 const REPORT_GROUPS = [
   { label: "รายงานประจำวันและประจำเดือน", kinds: ["daily", "daily-all", "monthly"] },
   { label: "ยอดคงพยาบาล", kinds: ["census-day", "census-month"], adminOnly: true },
-  { label: "อัตราเตียงและกำลังคนทางการพยาบาล", kinds: ["occupancy", "turnover", "los", "productivity", "skill-mix", "nursing-hours", "specialty"] },
+  { label: "อัตราเตียงและกำลังคนทางการพยาบาล", kinds: ["occupancy", "turnover", "los", "productivity", "productivity-fiscal", "skill-mix", "nursing-hours", "specialty"] },
   { label: "ตัวชี้วัดความปลอดภัย", kinds: ["pressure", "pressure-detail", "readmission"] },
 ];
 
@@ -145,7 +145,7 @@ export function ReportViewer({ initialKind = "daily" }) {
         ? { ...occupancyTable(response), ...(typeof response.has_data === "boolean" ? { has_data: response.has_data } : {}) }
         : response;
       let channels;
-      if (["daily", "monthly", "census-month", "productivity"].includes(kind)) {
+      if (["daily", "monthly", "census-month", "productivity", "productivity-fiscal"].includes(kind)) {
         const [print, excel] = await Promise.all(["print", "excel"].map(channel =>
           apiRequest("/reports/summary/" + kind + "?" + new URLSearchParams({ ...Object.fromEntries(params), channel }))));
         channels = { print, excel };

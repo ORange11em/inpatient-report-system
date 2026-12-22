@@ -5,7 +5,17 @@ import { formatThaiNumber, formatThaiTime } from "@/lib/thai-date.mjs";
 import { focusEntryField } from "./useEntryEditing";
 
 export function EntryReview({ review, formRef }) {
-  return <Card className="entry-review" title="ยอดคงเหลือเวรนี้" description="ยกมา + รับใหม่ + รับย้าย − การจำหน่ายทั้ง 5 ทาง · ไม่รวม A&D"><dl className="entry-review-totals">{[["PT", review.closing.pt], ["NB", review.closing.nb], ["รวมประเภทผู้ป่วย", review.typeTotal], ["จำนวนเตียง", review.beds]].map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{formatThaiNumber(value)}</dd></div>)}</dl>{review.warnings.length > 0 && <InfoCallout tone="warning" title={`ควรตรวจสอบ ${review.warnings.length} จุด · ยังบันทึกได้`}><ul className="entry-warning-list">{review.warnings.map(warning => <li key={warning.key}><span>{warning.text}</span><Button variant="ghost" onClick={() => focusEntryField(formRef.current?.querySelector(`[name="${warning.field}"]`))}>ไปตรวจสอบ</Button></li>)}</ul></InfoCallout>}</Card>;
+  const metrics = review.metrics || {};
+  const extraReferHours = metrics.extraReferHours ?? review.workload?.extraReferHours ?? 0;
+  return <Card className="entry-review" title="ยอดคงเหลือเวรนี้" description="ยกมา + รับใหม่ + รับย้าย − การจำหน่ายทั้ง 5 ทาง · ไม่รวม A&D">
+    <dl className="entry-review-totals">{[["PT", review.closing.pt], ["NB", review.closing.nb], ["รวมประเภทผู้ป่วย", review.typeTotal], ["จำนวนเตียง", review.beds]].map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{formatThaiNumber(value)}</dd></div>)}</dl>
+    <dl className="entry-review-metrics">
+      <div><dt>อัตราการครองเตียงเวรนี้ (%)</dt><dd>{metrics.occupancy == null ? "—" : formatThaiNumber(metrics.occupancy, { digits: 2 }) + "%"}</dd></div>
+      <div><dt>จำหน่ายต่อเตียง</dt><dd>{metrics.turnover == null ? "—" : formatThaiNumber(metrics.turnover, { digits: 2 })}</dd></div>
+      <div><dt>ภาระงานเวรนี้ (Productivity %)</dt><dd>{metrics.productivity == null ? "—" : formatThaiNumber(metrics.productivity, { digits: 2 }) + "%"}{extraReferHours > 0 && <span className="entry-review-extra"> (+{formatThaiNumber(extraReferHours, { digits: 1 })} ชม. ส่งต่อ)</span>}</dd></div>
+    </dl>
+    {review.warnings.length > 0 && <InfoCallout tone="warning" title={`ควรตรวจสอบ ${review.warnings.length} จุด · ยังบันทึกได้`}><ul className="entry-warning-list">{review.warnings.map(warning => <li key={warning.key}><span>{warning.text}</span><Button variant="ghost" onClick={() => focusEntryField(formRef.current?.querySelector(`[name="${warning.field}"]`))}>ไปตรวจสอบ</Button></li>)}</ul></InfoCallout>}
+  </Card>;
 }
 
 export function EntryDraftNotice({ editing }) {

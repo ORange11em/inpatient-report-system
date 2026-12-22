@@ -34,3 +34,15 @@ test("แยก active ของประวัติและรอยืนย
   assert.equal(pageContext("/history", "?status=unconfirmed").href, "/history?status=unconfirmed");
   assert.equal(pageContext("/history", "?status=confirmed").href, "/history");
 });
+test("ภาพรวมประจำวันคำนวณ Productivity และจำหน่ายต่อเตียงวันนี้ได้ถูกต้อง", () => {
+  const entries = [
+    entry(1, { pt_home: 2, pt_send: 1, pt_send_intubated: 1, patient_type4: 3, em_rn: 2, amount_bed: 20 }),
+  ];
+  const snapshot = dailySnapshot(entries, shifts);
+  // discharged = 3, beds = 20 => turnover = 0.15
+  assert.equal(snapshot.turnover, 0.15);
+  // (3 * 7.5 / 3 + 7.5) / 14 * 100 = 15 / 14 * 100 = 107.1428...
+  assert.equal(Number(snapshot.productivity.toFixed(2)), 107.14);
+  assert.equal(dailySnapshot([entry(1, { amount_bed: null })], shifts).turnover, null);
+  assert.equal(dailySnapshot([entry(1)], shifts).productivity, null);
+});

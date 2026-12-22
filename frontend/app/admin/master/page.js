@@ -82,6 +82,13 @@ function MasterManagementContent() {
   const [capacityResetToken, setCapacityResetToken] = useState(0);
   const [capacityError, setCapacityError] = useState("");
   const [capacitySaving, setCapacitySaving] = useState(false);
+  const [editCapacityTarget, setEditCapacityTarget] = useState(null);
+  const [editCapacityTo, setEditCapacityTo] = useState("");
+  const [editCapacityBeds, setEditCapacityBeds] = useState("");
+  const [editCapacityError, setEditCapacityError] = useState("");
+  const [editCapacitySaving, setEditCapacitySaving] = useState(false);
+  const [deleteCapacityTarget, setDeleteCapacityTarget] = useState(null);
+  const [deleteCapacitySaving, setDeleteCapacitySaving] = useState(false);
 
   const loadWards = useCallback(async () => {
     if (!user?.is_admin) return;
@@ -405,6 +412,82 @@ function MasterManagementContent() {
     }
   }
 
+  function openEditCapacity(row) {
+    setEditCapacityTarget(row);
+    setEditCapacityTo(row.effective_to || "");
+    setEditCapacityBeds(String(row.bed_count ?? ""));
+    setEditCapacityError("");
+  }
+
+  async function submitEditCapacity(event) {
+    event.preventDefault();
+    if (!editCapacityTarget || !capacityWardId) return;
+    setEditCapacityError("");
+    if (editCapacityTo && !parseISODate(editCapacityTo)) {
+      setEditCapacityError("กรุณาระบุวันที่สิ้นสุดให้ถูกต้อง หรือเว้นว่างหากใช้งานต่อเนื่อง");
+      return;
+    }
+    if (editCapacityTo && editCapacityTo < editCapacityTarget.effective_from) {
+      setEditCapacityError("วันที่สิ้นสุดต้องไม่อยู่ก่อนวันที่เริ่มใช้งาน");
+      return;
+    }
+    const beds = Number(editCapacityBeds);
+    if (editCapacityBeds === "" || !Number.isSafeInteger(beds) || beds < 1 || beds > 2147483647) {
+      setEditCapacityError("กรุณาระบุจำนวนเตียงมาตรฐานตั้งแต่ 1 เตียงขึ้นไป");
+      return;
+    }
+    setEditCapacitySaving(true);
+    try {
+      await apiRequest(`/wards/${capacityWardId}/capacity/${encodeURIComponent(editCapacityTarget.effective_from)}`, {
+        method: "PATCH",
+        csrfToken,
+        body: {
+          bed_count: beds,
+          effective_to: editCapacityTo || null,
+        },
+      });
+      setEditCapacityTarget(null);
+      setToast({
+        tone: "success",
+        title: "แก้ไขความจุเตียงมาตรฐานสำเร็จ",
+        description: `ปรับเป็น ${formatThaiNumber(beds)} เตียง (เริ่ม ${formatThaiDate(editCapacityTarget.effective_from)}) เรียบร้อยแล้ว`,
+      });
+      await loadCapacity(capacityWardId);
+    } catch (error) {
+      setEditCapacityError(getErrorMessage(error, "แก้ไขความจุเตียงไม่สำเร็จ กรุณาลองใหม่"));
+    } finally {
+      setEditCapacitySaving(false);
+    }
+  }
+
+  async function confirmDeleteCapacity() {
+    if (!deleteCapacityTarget || !capacityWardId || deleteCapacitySaving) return;
+    setDeleteCapacitySaving(true);
+    try {
+      await apiRequest(`/wards/${capacityWardId}/capacity/${encodeURIComponent(deleteCapacityTarget.effective_from)}`, {
+        method: "DELETE",
+        csrfToken,
+      });
+      const removedDate = deleteCapacityTarget.effective_from;
+      setDeleteCapacityTarget(null);
+      setToast({
+        tone: "success",
+        title: "ลบช่วงความจุเตียงมาตรฐานแล้ว",
+        description: `ลบช่วงเริ่มใช้งานวันที่ ${formatThaiDate(removedDate)} เรียบร้อยแล้ว`,
+      });
+      await loadCapacity(capacityWardId);
+    } catch (error) {
+      setToast({
+        tone: "danger",
+        title: "ลบช่วงความจุเตียงไม่สำเร็จ",
+        description: getErrorMessage(error, "ไม่สามารถลบช่วงความจุเตียงได้ กรุณาลองใหม่"),
+      });
+      setDeleteCapacityTarget(null);
+    } finally {
+      setDeleteCapacitySaving(false);
+    }
+  }
+
   if (!user?.is_admin) {
     return (
       <div className="master-page">
@@ -533,6 +616,20 @@ function MasterManagementContent() {
       sortable: true,
       compare: (a, b) => (a.bed_count ?? 0) - (b.bed_count ?? 0),
       render: value => `${formatThaiNumber(value)} เตียง`,
+    },
+    {
+      key: "actions",
+      label: "การจัดการ",
+      render: (_value, row) => (
+        <div className="master-row-actions">
+          <Button variant="secondary" icon="edit" onClick={() => openEditCapacity(row)}>
+            แก้ไข
+          </Button>
+          <Button variant="ghost" onClick={() => setDeleteCapacityTarget(row)}>
+            ลบ
+          </Button>
+        </div>
+      ),
     },
   ];
 
@@ -741,7 +838,7 @@ function MasterManagementContent() {
               description={selectedCapacityWard ? `${selectedCapacityWard.name} (${selectedCapacityWard.code})` : undefined}
             >
               <InfoCallout tone="info" className="master-callout">
-                ประวัติช่วงความจุเตียงที่บันทึกแล้วแสดงแบบอ่านอย่างเดียว โดยช่วงวันที่ที่เพิ่มใหม่ต้องไม่ซ้อนทับกับช่วงที่มีอยู่เดิม
+                หากเพิ่มช่วงใหม่ที่มีวันเริ่มใช้งานหลังช่วงเดิมที่ยังเปิดต่อเนื่อง ระบบจะปิดช่วงเดิมอัตโนมัติในวันก่อนหน้า และสามารถแก้ไขหรือลบช่วงที่ตั้งค่าผิดได้จากปุ่มด้านขวา
               </InfoCallout>
 
               <DataTable
@@ -947,6 +1044,73 @@ function MasterManagementContent() {
           </form>
         )}
       </Dialog>
+
+      {/* Dialog: แก้ไขช่วงความจุเตียงมาตรฐาน */}
+      <Dialog
+        open={Boolean(editCapacityTarget)}
+        onClose={() => { if (!editCapacitySaving) setEditCapacityTarget(null); }}
+        title="แก้ไขช่วงความจุเตียงมาตรฐาน"
+        description={editCapacityTarget ? `วันที่เริ่มใช้งาน ${formatThaiDate(editCapacityTarget.effective_from, { month: "long" })}` : undefined}
+        busy={editCapacitySaving}
+        actions={
+          <>
+            <Button variant="secondary" disabled={editCapacitySaving} onClick={() => setEditCapacityTarget(null)}>
+              ยกเลิก
+            </Button>
+            <Button type="submit" form="master-edit-capacity-form" icon="save" loading={editCapacitySaving}>
+              บันทึกการแก้ไข
+            </Button>
+          </>
+        }
+      >
+        {editCapacityTarget && (
+          <form id="master-edit-capacity-form" className="master-dialog-form" onSubmit={submitEditCapacity}>
+            <TextInput
+              label="วันที่เริ่มใช้งาน"
+              value={formatThaiDate(editCapacityTarget.effective_from, { month: "long" })}
+              readOnly
+            />
+            <ThaiDatePicker
+              label="วันที่สิ้นสุด (ถ้ามี)"
+              hint="เว้นว่างหากยังใช้งานต่อเนื่องไม่มีกำหนดสิ้นสุด"
+              value={editCapacityTo}
+              min={editCapacityTarget.effective_from}
+              onChange={value => {
+                setEditCapacityTo(value);
+                setEditCapacityError("");
+              }}
+              disabled={editCapacitySaving}
+            />
+            <NumberInput
+              label="จำนวนเตียงมาตรฐาน"
+              required
+              min={1}
+              max={2147483647}
+              value={editCapacityBeds}
+              onChange={value => {
+                setEditCapacityBeds(value);
+                setEditCapacityError("");
+              }}
+              disabled={editCapacitySaving}
+            />
+            {editCapacityError && (
+              <InfoCallout tone="danger" title="แก้ไขความจุเตียงไม่สำเร็จ" role="alert">
+                {editCapacityError}
+              </InfoCallout>
+            )}
+          </form>
+        )}
+      </Dialog>
+
+      <ConfirmDialog
+        open={Boolean(deleteCapacityTarget)}
+        onClose={() => { if (!deleteCapacitySaving) setDeleteCapacityTarget(null); }}
+        onConfirm={confirmDeleteCapacity}
+        title="ยืนยันการลบช่วงความจุเตียงมาตรฐาน"
+        description={deleteCapacityTarget ? `ต้องการลบช่วงความจุ ${formatThaiNumber(deleteCapacityTarget.bed_count)} เตียง (เริ่มวันที่ ${formatThaiDate(deleteCapacityTarget.effective_from, { month: "long" })}) ใช่หรือไม่?` : ""}
+        confirmLabel="ลบช่วงความจุ"
+        loading={deleteCapacitySaving}
+      />
 
       <div className="master-toast">
         <Toast

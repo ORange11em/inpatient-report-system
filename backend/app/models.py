@@ -25,6 +25,10 @@ DAILY_COUNT_FIELDS = (
     "patient_type1", "patient_type2", "patient_type3", "patient_type4", "patient_type5",
     "em_hn", "em_rn", "em_tn", "em_pn", "em_aid",
 )
+REFER_SUBTYPE_FIELDS = (
+    "pt_send_self", "pt_send_ambulance", "pt_send_intubated",
+    "nb_send_self", "nb_send_ambulance", "nb_send_intubated",
+)
 ANNOUNCEMENT_TITLE_MAX_LENGTH = 255
 
 
@@ -142,6 +146,7 @@ class DailyEntry(Base):
         CheckConstraint("version >= 1", name="ck_daily_entry_version"),
         CheckConstraint("amount_bed IS NULL OR amount_bed > 0", name="ck_daily_entry_bed_positive"),
         CheckConstraint(" AND ".join(f"{field} >= 0" for field in DAILY_COUNT_FIELDS), name="ck_daily_entry_counts_nonnegative"),
+        CheckConstraint(" AND ".join(f"{field} >= 0" for field in REFER_SUBTYPE_FIELDS), name="ck_daily_entry_refer_subtypes_nonnegative"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
@@ -158,6 +163,9 @@ class DailyEntry(Base):
     pt_home: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
     pt_move_b: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
     pt_send: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    pt_send_self: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    pt_send_ambulance: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    pt_send_intubated: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
     pt_dead: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
     pt_non_voluntary: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
     pt_ad: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
@@ -168,6 +176,9 @@ class DailyEntry(Base):
     nb_home: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
     nb_move_b: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
     nb_send: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    nb_send_self: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    nb_send_ambulance: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    nb_send_intubated: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
     nb_dead: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
     nb_non_voluntary: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
     nb_ad: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")

@@ -1,3 +1,4 @@
+from collections import defaultdict
 from hashlib import sha256
 from datetime import date, datetime, timedelta, timezone
 from contextlib import asynccontextmanager
@@ -5,7 +6,7 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Body, Depends, FastAPI, Header, HTTPException, Query, Request, Response, status
-from sqlalchemy import delete, func, insert, select, update
+from sqlalchemy import delete, func, insert, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -38,11 +39,13 @@ from app.schemas import (
     AdminPasswordResetRequest,
     AdminUserOut,
     AdminWardRole,
+    ALL_COUNTER_FIELDS,
     AnnouncementInput,
     AnnouncementOut,
     COUNTER_FIELDS,
     CapacityCreate,
     CapacityOut,
+    CapacityPatch,
     ChangePasswordRequest,
     ConfirmRequest,
     DailyEntryCreate,
@@ -131,11 +134,41 @@ async def lock_active_ward_for_write(db: AsyncSession, user_id: UUID, ward_id: U
     return ward
 
 
+REFER_SUBTYPE_GROUPS = (
+    ("pt", ("pt_send_self", "pt_send_ambulance", "pt_send_intubated")),
+    ("nb", ("nb_send_self", "nb_send_ambulance", "nb_send_intubated")),
+)
+
+
+def sync_refer_totals_for_create(values: dict, fields_set: set[str]) -> dict:
+    for group, subtype_fields in REFER_SUBTYPE_GROUPS:
+        if any(field in fields_set for field in subtype_fields):
+            values[f"{group}_send"] = sum(values.get(field, 0) for field in subtype_fields)
+    return values
+
+
+def sync_refer_totals_for_patch(item: DailyEntry, changes: dict) -> None:
+    for group, subtype_fields in REFER_SUBTYPE_GROUPS:
+        if any(field in changes for field in subtype_fields):
+            setattr(item, f"{group}_send", sum(getattr(item, field, 0) for field in subtype_fields))
+
+
+def apply_legacy_refer_defaults_for_form(entry_out: DailyEntryOut) -> bool:
+    unclassified = False
+    for group, subtype_fields in REFER_SUBTYPE_GROUPS:
+        send_total = getattr(entry_out, f"{group}_send")
+        subtype_sum = sum(getattr(entry_out, field) for field in subtype_fields)
+        if send_total > 0 and subtype_sum == 0:
+            setattr(entry_out, f"{group}_send_ambulance", send_total)
+            unclassified = True
+    return unclassified
+
+
 async def serialize_entry(db: AsyncSession, entry: DailyEntry) -> DailyEntryOut:
     specialty_rows = (
         await db.execute(select(SpecialtyCount).where(SpecialtyCount.entry_id == entry.id))
     ).scalars().all()
-    values = {name: getattr(entry, name) for name in COUNTER_FIELDS}
+    values = {name: getattr(entry, name, 0) for name in ALL_COUNTER_FIELDS}
     return DailyEntryOut(
         id=entry.id,
         ward_id=entry.ward_id,
@@ -598,6 +631,90 @@ async def patch_shift(
     return item
 
 
+class _EntryBedProxy:
+    __slots__ = ("_entry", "amount_bed")
+
+    def __init__(self, entry, amount_bed: int):
+        self._entry = entry
+        self.amount_bed = amount_bed
+
+    def __getattr__(self, name: str):
+        return getattr(self._entry, name)
+
+
+def resolve_standard_bed_from_history(history: list[WardCapacityHistory], service_date: date) -> int | None:
+    matched = None
+    for period in history:
+        if period.effective_from <= service_date and (period.effective_to is None or period.effective_to >= service_date):
+            if matched is None or period.effective_from > matched.effective_from:
+                matched = period
+    return matched.bed_count if matched is not None else None
+
+
+async def get_standard_bed(db: AsyncSession, ward_id: UUID, service_date: date) -> int | None:
+    return await db.scalar(
+        select(WardCapacityHistory.bed_count)
+        .where(
+            WardCapacityHistory.ward_id == ward_id,
+            WardCapacityHistory.effective_from <= service_date,
+            or_(WardCapacityHistory.effective_to.is_(None), WardCapacityHistory.effective_to >= service_date),
+        )
+        .order_by(WardCapacityHistory.effective_from.desc())
+        .limit(1)
+    )
+
+
+async def load_capacities_by_ward(db: AsyncSession, ward_ids) -> dict[UUID, list[WardCapacityHistory]]:
+    ids = list(ward_ids)
+    if not ids:
+        return {}
+    rows = (
+        await db.scalars(
+            select(WardCapacityHistory)
+            .where(WardCapacityHistory.ward_id.in_(ids))
+            .order_by(WardCapacityHistory.effective_from)
+        )
+    ).all()
+    grouped: dict[UUID, list[WardCapacityHistory]] = defaultdict(list)
+    for row in rows:
+        grouped[row.ward_id].append(row)
+    return grouped
+
+
+def apply_standard_bed_fallback(entries, capacities_by_ward: dict[UUID, list[WardCapacityHistory]]):
+    if not entries or not capacities_by_ward:
+        return entries
+    resolved = []
+    for entry in entries:
+        if entry.amount_bed is None:
+            history = capacities_by_ward.get(entry.ward_id)
+            bed = resolve_standard_bed_from_history(history, entry.service_date) if history else None
+            if bed is not None:
+                resolved.append(_EntryBedProxy(entry, bed))
+                continue
+        resolved.append(entry)
+    return resolved
+
+
+def prepare_capacity_insert(existing: list[WardCapacityHistory], effective_from: date, effective_to: date | None) -> list[WardCapacityHistory]:
+    """Validate new capacity range; auto-close open-ended earlier periods ending on effective_from - 1."""
+    if effective_to and effective_to < effective_from:
+        raise HTTPException(status_code=422, detail="capacity_date_order_invalid")
+    new_end = effective_to or date.max
+    to_close: list[WardCapacityHistory] = []
+    for period in existing:
+        if period.effective_to is None and effective_from > period.effective_from:
+            to_close.append(period)
+            continue
+        current_end = period.effective_to or date.max
+        if effective_from <= current_end and new_end >= period.effective_from:
+            raise HTTPException(status_code=409, detail="capacity_period_overlap")
+    closed_date = effective_from - timedelta(days=1)
+    for period in to_close:
+        period.effective_to = closed_date
+    return to_close
+
+
 @router.get("/wards/{ward_id}/capacity", response_model=list[CapacityOut])
 async def list_capacity(
     ward_id: UUID,
@@ -622,15 +739,9 @@ async def add_capacity(
     admin_user: Annotated[User, Depends(require_admin)],
 ):
     await lock_active_ward_for_write(db, admin_user.id, ward_id)
-    if payload.effective_to and payload.effective_to < payload.effective_from:
-        raise HTTPException(status_code=422, detail="capacity_date_order_invalid")
     query = select(WardCapacityHistory).where(WardCapacityHistory.ward_id == ward_id)
     existing = (await db.execute(query)).scalars().all()
-    for period in existing:
-        current_end = period.effective_to or date.max
-        new_end = payload.effective_to or date.max
-        if payload.effective_from <= current_end and new_end >= period.effective_from:
-            raise HTTPException(status_code=409, detail="capacity_period_overlap")
+    prepare_capacity_insert(existing, payload.effective_from, payload.effective_to)
     item = WardCapacityHistory(
         ward_id=ward_id,
         effective_from=payload.effective_from,
@@ -642,6 +753,56 @@ async def add_capacity(
     await db.commit()
     await db.refresh(item)
     return item
+
+
+@router.patch("/wards/{ward_id}/capacity/{effective_from}", response_model=CapacityOut, dependencies=[Depends(require_csrf)])
+async def patch_capacity(
+    ward_id: UUID,
+    effective_from: date,
+    payload: CapacityPatch,
+    db: Annotated[AsyncSession, Depends(get_db_session)],
+    admin_user: Annotated[User, Depends(require_admin)],
+):
+    await lock_active_ward_for_write(db, admin_user.id, ward_id)
+    item = await db.get(WardCapacityHistory, (ward_id, effective_from))
+    if item is None:
+        raise HTTPException(status_code=404, detail="capacity_not_found")
+    next_effective_to = payload.effective_to if "effective_to" in payload.model_fields_set else item.effective_to
+    if next_effective_to and next_effective_to < item.effective_from:
+        raise HTTPException(status_code=422, detail="capacity_date_order_invalid")
+    existing = (
+        await db.execute(select(WardCapacityHistory).where(WardCapacityHistory.ward_id == ward_id))
+    ).scalars().all()
+    new_end = next_effective_to or date.max
+    for period in existing:
+        if period.effective_from == item.effective_from:
+            continue
+        current_end = period.effective_to or date.max
+        if item.effective_from <= current_end and new_end >= period.effective_from:
+            raise HTTPException(status_code=409, detail="capacity_period_overlap")
+    if "bed_count" in payload.model_fields_set and payload.bed_count is not None:
+        item.bed_count = payload.bed_count
+    if "effective_to" in payload.model_fields_set:
+        item.effective_to = payload.effective_to
+    await db.commit()
+    await db.refresh(item)
+    return item
+
+
+@router.delete("/wards/{ward_id}/capacity/{effective_from}", status_code=204, dependencies=[Depends(require_csrf)])
+async def delete_capacity(
+    ward_id: UUID,
+    effective_from: date,
+    db: Annotated[AsyncSession, Depends(get_db_session)],
+    admin_user: Annotated[User, Depends(require_admin)],
+):
+    await lock_active_ward_for_write(db, admin_user.id, ward_id)
+    item = await db.get(WardCapacityHistory, (ward_id, effective_from))
+    if item is None:
+        raise HTTPException(status_code=404, detail="capacity_not_found")
+    await db.delete(item)
+    await db.commit()
+    return Response(status_code=204)
 
 
 ENTRY_SUPPLEMENTS = {"specialties", "pressure", "previous_pressure", "readmission", "previous_readmission"}
@@ -718,15 +879,22 @@ async def open_entry_form(
         ).limit(1))
     month = await db.get(ReadmissionMonthly, (ward_id, service_date.replace(day=1)))
     pressure = await db.get(PressureDaily, (ward_id, service_date)) if shift.legacy_shift_id == 3 else None
+    standard_bed = await get_standard_bed(db, ward_id, service_date)
+    entry_out = await serialize_entry(db, existing) if existing else None
+    refer_subtypes_unclassified = apply_legacy_refer_defaults_for_form(entry_out) if entry_out else False
+    fallback_bed = previous.amount_bed if previous else None
+    resolved_bed = standard_bed if (existing is None and standard_bed is not None) else fallback_bed
     return EntryFormOut(
-        entry=await serialize_entry(db, existing) if existing else None,
+        entry=entry_out,
         pt_on=closing_count(previous, "pt") if previous else 0,
         nb_on=closing_count(previous, "nb") if previous else 0,
-        amount_bed=previous.amount_bed if previous else None,
+        amount_bed=resolved_bed,
+        standard_bed=standard_bed,
         source_date=previous.service_date if previous else None,
         source_shift_id=previous.shift_type_id if previous else None,
         readmission=ReadmissionUpdate.model_validate(month, from_attributes=True) if month else None,
         pressure=PressureUpdate.model_validate(pressure, from_attributes=True) if pressure else None,
+        refer_subtypes_unclassified=refer_subtypes_unclassified,
     )
 
 
@@ -805,7 +973,7 @@ async def create_entry(
     if not shift or not shift.is_active:
         raise HTTPException(status_code=422, detail="shift_not_found_or_inactive")
 
-    values = payload.model_dump(exclude=ENTRY_SUPPLEMENTS)
+    values = sync_refer_totals_for_create(payload.model_dump(exclude=ENTRY_SUPPLEMENTS), payload.model_fields_set)
     item = DailyEntry(**values, created_by=user.id, updated_by=user.id)
     db.add(item)
     try:
@@ -888,6 +1056,7 @@ async def patch_entry(
     changes = payload.model_dump(exclude_unset=True, exclude=ENTRY_SUPPLEMENTS | {"expected_version"})
     for name, value in changes.items():
         setattr(item, name, value)
+    sync_refer_totals_for_patch(item, changes)
     item.version += 1
     item.updated_by = user.id
     db.add(SubmissionEvent(entry_id=item.id, actor_id=user.id, occurred_at=func.clock_timestamp(), action_code="updated", from_status=item.status, to_status=item.status))
@@ -1070,7 +1239,22 @@ async def summary_report(
     elif not await is_system_admin(db, user.id):
         query = query.where(Ward.id.in_(select(UserWardRole.ward_id).where(UserWardRole.user_id == user.id)))
     wards = {ward.id: ward for ward in await db.scalars(query)}
-    return await reports.build_report(db, kind, wards, selected, through, shift_type_id, entry_status, channel)
+    capacities_by_ward = await load_capacities_by_ward(db, wards.keys())
+    return await reports.build_report(
+        db,
+        kind,
+        wards,
+        selected,
+        through,
+        shift_type_id,
+        entry_status,
+        channel,
+        bed_fallback_resolver=(
+            (lambda rows: apply_standard_bed_fallback(rows, capacities_by_ward))
+            if capacities_by_ward
+            else None
+        ),
+    )
 
 
 @router.get("/reports/occupancy", response_model=OccupancyReportOut)
@@ -1120,6 +1304,8 @@ async def occupancy_report(
     entries = (
         await db.execute(entries_query.order_by(DailyEntry.service_date, DailyEntry.shift_type_id))
     ).scalars().all()
+    capacities_by_ward = await load_capacities_by_ward(db, [ward.id for ward in wards])
+    entries = apply_standard_bed_fallback(entries, capacities_by_ward)
 
     display_order_by_shift = {item.id: item.legacy_shift_id for item in shifts}
     ward_by_id = {ward.id: ward for ward in wards}

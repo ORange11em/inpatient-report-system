@@ -7,7 +7,9 @@ export const reportCatalog = {
   monthly: ["รายงานประจำเดือน", "month"], "census-day": ["ยอดคงพยาบาลประจำวัน", "day"],
   "census-month": ["ยอดคงพยาบาลประจำเดือน", "range"], turnover: ["อัตราหมุนเวียนเตียง", "year"],
   los: ["ระยะเวลานอนเฉลี่ย (LOS)", "year"], occupancy: ["อัตราการครองเตียง", "year"],
-  productivity: ["ผลผลิตทางการพยาบาล (Productivity)", "month"], specialty: ["แยกผู้ป่วยตามสาขา", "range"],
+  productivity: ["ผลผลิตทางการพยาบาล (Productivity)", "month"],
+  "productivity-fiscal": ["ผลผลิตทางการพยาบาลรายปีงบประมาณ (Productivity รอบปี)", "year"],
+  specialty: ["แยกผู้ป่วยตามสาขา", "range"],
   "skill-mix": ["การผสมผสานอัตรากำลัง (%)", "year"], "nursing-hours": ["จำนวนชั่วโมงการพยาบาลต่อวันนอน", "year"],
   pressure: ["อัตราการเกิดแผลกดทับต่อ 1,000 วันนอนเสี่ยง", "year"], "pressure-detail": ["รายละเอียดแผลกดทับรายวัน", "month"],
   readmission: ["อัตราการกลับมารักษาซ้ำภายใน 28 วัน (%)", "year"]
@@ -97,7 +99,7 @@ export function reportCellValue(value, column) {
 }
 export function reportCellDigits(value, column, kind) {
   if (kind === "monthly" && column === "เฉลี่ยนอน PT") return 3;
-  const ratio = ["occupancy", "skill-mix", "productivity", "readmission", "turnover", "los", "nursing-hours", "pressure"].includes(kind)
+  const ratio = ["occupancy", "skill-mix", "productivity", "productivity-fiscal", "readmission", "turnover", "los", "nursing-hours", "pressure"].includes(kind)
     || /%|ร้อยละ|อัตราต่อ|ช่วงเตียงว่าง|จำหน่ายต่อเตียง/.test(column)
     || column.startsWith("เฉลี่ยนอน");
   return ratio || !Number.isInteger(value) ? 2 : 0;
