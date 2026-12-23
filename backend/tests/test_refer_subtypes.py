@@ -19,6 +19,7 @@ from app.reports import (
     closing_count,
     extra_refer_workload_hours,
     productivity_report,
+    refer_report,
 )
 from app.schemas import COUNTER_FIELDS, DailyEntryCreate, DailyEntryOut, DailyEntryPatch
 
@@ -214,3 +215,96 @@ class ReferWorkloadProductivityTests(TestCase):
 
                 # Ambulance refer (2 * 1.5h = +3.0h): (7.5 + 3.0) / 14 * 100 = 75.00%
                 self.assertEqual((ambulance_row[1], ambulance_row[-1]), (75.0, 75.0))
+
+
+class ReferReportTests(TestCase):
+    wards = {
+        "w1": SimpleNamespace(id="w1", name="หอสมมติ ก", legacy_code="10"),
+        "w2": SimpleNamespace(id="w2", name="หอสมมติ ข", legacy_code="11"),
+    }
+
+    def make_entry(self, ward_id="w1", service_date=date(2026, 11, 1), shift=1, **values):
+        fields = dict.fromkeys(COUNTER_FIELDS, 0) | dict.fromkeys(REFER_SUBTYPE_FIELDS, 0)
+        fields.update(values)
+        return SimpleNamespace(
+            ward_id=ward_id,
+            service_date=service_date,
+            shift_type_id=shift,
+            amount_bed=20,
+            **fields,
+        )
+
+    def test_single_month_daily_breakdown_and_ward_total(self):
+        entries = [
+            self.make_entry(
+                "w1", date(2026, 11, 2), shift=1,
+                pt_send=3, pt_send_self=1, pt_send_ambulance=1, pt_send_intubated=1,
+                nb_send=1, nb_send_ambulance=1,
+            ),
+            self.make_entry(
+                "w1", date(2026, 11, 2), shift=2,
+                pt_send=1, pt_send_ambulance=1,
+            ),
+            self.make_entry(
+                "w1", date(2026, 11, 5), shift=1,
+                pt_send=0, nb_send=0,
+            ),
+        ]
+        result = refer_report(entries, {"w1": self.wards["w1"]}, date(2026, 11, 1), date(2026, 11, 30))
+        self.assertTrue(result["has_data"])
+        self.assertEqual(
+            result["columns"],
+            [
+                "หอผู้ป่วย", "ช่วงข้อมูล",
+                "ไปเอง PT", "รถ รพ. PT", "ใส่ท่อ (วิกฤต) PT", "ยังไม่จำแนก PT", "รวมส่งต่อ PT",
+                "ไปเอง NB", "รถ รพ. NB", "ใส่ท่อ (วิกฤต) NB", "ยังไม่จำแนก NB", "รวมส่งต่อ NB",
+                "ชม. ภาระงานส่งต่อเพิ่ม",
+            ],
+        )
+        # 2 recorded dates + 1 ward total row (no grand total since single ward)
+        self.assertEqual(len(result["rows"]), 3)
+        # 2026-11-02: PT self=1, amb=2, intub=1, unclass=0, total=4; NB amb=1, total=1; extra=2*1.5 + 1*7.5 = 10.5
+        self.assertEqual(result["rows"][0], ["หอสมมติ ก", "2026-11-02", 1, 2, 1, 0, 4, 0, 1, 0, 0, 1, 10.5])
+        self.assertEqual(result["rows"][1], ["หอสมมติ ก", "2026-11-05", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0.0])
+        self.assertEqual(result["rows"][2], ["หอสมมติ ก", "รวม", 1, 2, 1, 0, 4, 0, 1, 0, 0, 1, 10.5])
+
+    def test_multi_month_multi_ward_and_grand_total(self):
+        entries = [
+            self.make_entry("w1", date(2026, 10, 10), pt_send=2, pt_send_ambulance=2),
+            self.make_entry("w1", date(2026, 11, 12), pt_send=1, pt_send_intubated=1),
+            self.make_entry("w2", date(2026, 11, 3), pt_send=2, pt_send_self=1, pt_send_ambulance=1, nb_send=1, nb_send_intubated=1),
+        ]
+        result = refer_report(entries, self.wards, date(2026, 10, 1), date(2026, 11, 30))
+        self.assertTrue(result["has_data"])
+        self.assertEqual(
+            result["rows"],
+            [
+                ["หอสมมติ ก", "2026-10", 0, 2, 0, 0, 2, 0, 0, 0, 0, 0, 3.0],
+                ["หอสมมติ ก", "2026-11", 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 7.5],
+                ["หอสมมติ ก", "รวม", 0, 2, 1, 0, 3, 0, 0, 0, 0, 0, 10.5],
+                ["หอสมมติ ข", "2026-11", 1, 1, 0, 0, 2, 0, 0, 1, 0, 1, 1.5],
+                ["หอสมมติ ข", "รวม", 1, 1, 0, 0, 2, 0, 0, 1, 0, 1, 1.5],
+                ["รวมทุกหอที่เลือก", "รวม", 1, 3, 1, 0, 5, 0, 0, 1, 0, 1, 12.0],
+            ],
+        )
+
+    def test_legacy_unclassified_remainder_and_empty_state(self):
+        entries = [
+            # Legacy imported record: pt_send=3, nb_send=2 with zero subtypes
+            self.make_entry("w1", date(2026, 11, 1), shift=1, pt_send=3, nb_send=2),
+            # Classified record on same day: pt_send=2 (ambulance=2)
+            self.make_entry("w1", date(2026, 11, 1), shift=2, pt_send=2, pt_send_ambulance=2),
+        ]
+        result = refer_report(entries, {"w1": self.wards["w1"]}, date(2026, 11, 1), date(2026, 11, 30))
+        day_row = result["rows"][0]
+        # PT: self=0, amb=2, intub=0, unclass=3, total=5 (0+2+0+3 == 5)
+        self.assertEqual(day_row[2:7], [0, 2, 0, 3, 5])
+        # NB: self=0, amb=0, intub=0, unclass=2, total=2
+        self.assertEqual(day_row[7:12], [0, 0, 0, 2, 2])
+        # Extra workload only counts classified PT subtypes: 2 * 1.5 = 3.0
+        self.assertEqual(day_row[12], 3.0)
+
+        empty_result = refer_report([], self.wards, date(2026, 11, 1), date(2026, 11, 30))
+        self.assertFalse(empty_result["has_data"])
+        self.assertEqual(empty_result["rows"], [])
+

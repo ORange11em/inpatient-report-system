@@ -9,8 +9,8 @@ test("รายงานที่มีแต่ชื่อหอกับ null
   assert.equal(reportHasData({kind:"occupancy",occupancy:{wards:[]}}),false);
 });
 
-test("คงรายงาน 16 ประเภท และแปลงชื่อไฟล์ทั้งวัน/เดือน/ช่วง/ปีงบประมาณเป็น พ.ศ.", () => {
-  assert.equal(Object.keys(reportCatalog).length,16);
+test("คงรายงาน 17 ประเภท และแปลงชื่อไฟล์ทั้งวัน/เดือน/ช่วง/ปีงบประมาณเป็น พ.ศ.", () => {
+  assert.equal(Object.keys(reportCatalog).length,17);
   for (const kind of Object.keys(reportCatalog)) {
     const filters=defaultReportFilters(kind,"2026-11-19"),result={kind,title:reportCatalog[kind][0],filters};
     const filename=reportFilename(result);
@@ -282,4 +282,46 @@ test("productivity-fiscal แปลงคอลัมน์ปีงบ แย�
   assert.match(xml, /ss:StyleID="Decimal2"><Data ss:Type="Number">80\.36<\/Data>/);
   assert.doesNotMatch(xml, /112\.5/);
 });
+
+test("รายงาน refer จัดรูปแบบชม. ภาระงานส่งต่อเพิ่มทศนิยม 2 ตำแหน่งและส่งออก Excel XML ถูกต้อง", () => {
+  assert.deepEqual(reportCatalog.refer, ["สรุปการส่งต่อผู้ป่วยแยกประเภทและภาระงาน (Refer)", "range"]);
+  const columns = [
+    "หอผู้ป่วย", "ช่วงข้อมูล",
+    "ไปเอง PT", "รถ รพ. PT", "ใส่ท่อ (วิกฤต) PT", "ยังไม่จำแนก PT", "รวมส่งต่อ PT",
+    "ไปเอง NB", "รถ รพ. NB", "ใส่ท่อ (วิกฤต) NB", "ยังไม่จำแนก NB", "รวมส่งต่อ NB",
+    "ชม. ภาระงานส่งต่อเพิ่ม",
+  ];
+  const result = {
+    kind: "refer",
+    title: reportCatalog.refer[0],
+    period: "ตุลาคม 2569 - พฤศจิกายน 2569",
+    scope: "ทุกหอที่มีสิทธิ์",
+    statusText: "สถานะข้อมูล: ทั้งหมด",
+    filters: { kind: "refer", month: "2026-10", through: "2026-11" },
+    columns,
+    rows: [
+      ["หอสมมติ ก", "2026-10", 1, 2, 0, 3, 6, 0, 1, 0, 0, 1, 3],
+      ["หอสมมติ ก", "2026-11", 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 7.5],
+      ["หอสมมติ ก", "รวม", 1, 2, 1, 3, 7, 0, 1, 0, 0, 1, 10.5],
+    ],
+    has_data: true,
+  };
+  assert.equal(reportHasData(result), true);
+  assert.equal(displayedReportCell(6, "รวมส่งต่อ PT", "refer"), "6");
+  assert.equal(displayedReportCell(3, "ชม. ภาระงานส่งต่อเพิ่ม", "refer"), "3.00");
+  assert.equal(displayedReportCell(0, "ชม. ภาระงานส่งต่อเพิ่ม", "refer"), "0.00");
+  assert.equal(displayedReportCell(7.5, "ชม. ภาระงานส่งต่อเพิ่ม", "refer"), "7.50");
+  assert.equal(displayedReportCell("2026-10", "ช่วงข้อมูล", "refer"), "ตุลาคม 2569");
+  assert.equal(displayedReportCell("2026-11-02", "ช่วงข้อมูล", "refer"), "2 พ.ย. 2569");
+  assert.equal(reportFilename(result), "สรุปการส่งต่อผู้ป่วยแยกประเภทและภาระงาน (Refer)_10-2569_ถึง_11-2569.xml");
+
+  const xml = spreadsheetXML(result);
+  assert.match(xml, /สรุปการส่งต่อผู้ป่วยแยกประเภทและภาระงาน \(Refer\)/);
+  assert.match(xml, /ตุลาคม 2569/);
+  assert.match(xml, /<Cell><Data ss:Type="Number">6<\/Data><\/Cell>/);
+  assert.match(xml, /<Cell ss:StyleID="Decimal2"><Data ss:Type="Number">3<\/Data><\/Cell>/);
+  assert.match(xml, /<Cell ss:StyleID="Decimal2"><Data ss:Type="Number">7\.5<\/Data><\/Cell>/);
+  assert.match(xml, /<Cell ss:StyleID="Decimal2"><Data ss:Type="Number">10\.5<\/Data><\/Cell>/);
+});
+
 

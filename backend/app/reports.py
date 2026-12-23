@@ -13,7 +13,7 @@ from app.occupancy import EXCLUDED_LEGACY_WARD_CODES, fiscal_year_months
 from app.schemas import COUNTER_FIELDS, SPECIALTY_CODES
 
 ReportKind = Literal["daily", "daily-all", "monthly", "census-day", "census-month", "turnover", "los",
-                     "productivity", "productivity-fiscal", "specialty", "skill-mix", "nursing-hours", "pressure", "pressure-detail", "readmission"]
+                     "productivity", "productivity-fiscal", "refer", "specialty", "skill-mix", "nursing-hours", "pressure", "pressure-detail", "readmission"]
 ReportChannel = Literal["screen", "print", "excel"]
 FISCAL = {"turnover", "los", "productivity-fiscal", "skill-mix", "nursing-hours", "pressure", "readmission"}
 INDICATOR_FIELDS = {
@@ -441,13 +441,90 @@ async def specialty_report(db, entries, shifts, wards, start, end):
     return table(["หอผู้ป่วย","ช่วงข้อมูล","ห้อง","คงเหลือ PT","คงเหลือ NB", *[s.upper() for s in SPECIALTY_CODES],"รวมสาขา"], rows)
 
 
+REFER_REPORT_COLUMNS = [
+    "หอผู้ป่วย",
+    "ช่วงข้อมูล",
+    "ไปเอง PT",
+    "รถ รพ. PT",
+    "ใส่ท่อ (วิกฤต) PT",
+    "ยังไม่จำแนก PT",
+    "รวมส่งต่อ PT",
+    "ไปเอง NB",
+    "รถ รพ. NB",
+    "ใส่ท่อ (วิกฤต) NB",
+    "ยังไม่จำแนก NB",
+    "รวมส่งต่อ NB",
+    "ชม. ภาระงานส่งต่อเพิ่ม",
+]
+
+
+def _refer_row(name, period, counts):
+    return [
+        name,
+        period,
+        counts["pt_send_self"],
+        counts["pt_send_ambulance"],
+        counts["pt_send_intubated"],
+        counts["pt_unclassified"],
+        counts["pt_send"],
+        counts["nb_send_self"],
+        counts["nb_send_ambulance"],
+        counts["nb_send_intubated"],
+        counts["nb_unclassified"],
+        counts["nb_send"],
+        extra_refer_workload_hours(counts),
+    ]
+
+
+def refer_report(entries, wards, start, end):
+    """Referrals broken down by 3 subtypes, legacy unclassified remainder, and extra workload hours."""
+    single_month = start.replace(day=1) == end.replace(day=1)
+    by_ward = defaultdict(lambda: defaultdict(Counter))
+    for entry in entries:
+        if entry.ward_id not in wards:
+            continue
+        period_key = str(entry.service_date) if single_month else str(entry.service_date)[:7]
+        counts = by_ward[entry.ward_id][period_key]
+        for group in ("pt", "nb"):
+            send = getattr(entry, f"{group}_send", 0) or 0
+            send_self = getattr(entry, f"{group}_send_self", 0) or 0
+            send_ambulance = getattr(entry, f"{group}_send_ambulance", 0) or 0
+            send_intubated = getattr(entry, f"{group}_send_intubated", 0) or 0
+            counts[f"{group}_send_self"] += send_self
+            counts[f"{group}_send_ambulance"] += send_ambulance
+            counts[f"{group}_send_intubated"] += send_intubated
+            counts[f"{group}_unclassified"] += max(0, send - (send_self + send_ambulance + send_intubated))
+            counts[f"{group}_send"] += send
+
+    rows = []
+    grand = Counter()
+    for wid, ward in wards.items():
+        periods = by_ward.get(wid)
+        if not periods:
+            continue
+        ward_total = Counter()
+        for period_key in sorted(periods):
+            counts = periods[period_key]
+            ward_total.update(counts)
+            rows.append(_refer_row(ward.name, period_key, counts))
+        rows.append(_refer_row(ward.name, "รวม", ward_total))
+        grand.update(ward_total)
+
+    if len(wards) > 1 and rows:
+        rows.append(_refer_row("รวมทุกหอที่เลือก", "รวม", grand))
+
+    result = table(REFER_REPORT_COLUMNS, rows)
+    result["has_data"] = bool(wards) and any(entry.ward_id in wards for entry in entries)
+    return result
+
+
 async def build_report(db, kind, wards, selected, through, shift_id, status, channel="screen", bed_fallback_resolver=None):
     start, end = selected, selected
     if kind in FISCAL:
         start, end = date(selected.year-1,10,1), date(selected.year,9,30)
-    elif kind in {"monthly","productivity","pressure-detail","specialty","census-month"}:
+    elif kind in {"monthly","productivity","pressure-detail","specialty","census-month","refer"}:
         start = selected.replace(day=1)
-        end = month_end(through if through and kind in {"specialty","census-month"} else selected)
+        end = month_end(through if through and kind in {"specialty","census-month","refer"} else selected)
 
     model = {"pressure":PressureDaily, "pressure-detail":PressureDaily, "readmission":ReadmissionMonthly}.get(kind, DailyEntry)
     day = model.reporting_month if model is ReadmissionMonthly else model.service_date
@@ -500,6 +577,8 @@ async def build_report(db, kind, wards, selected, through, shift_id, status, cha
         return result
     if kind == "productivity":
         return productivity_report(records, shifts, wards, start, channel)
+    if kind == "refer":
+        return refer_report(records, wards, start, end)
     if kind == "specialty":
         result = await specialty_report(db, records, shifts, wards, start, end)
         result["has_data"] = bool(wards) and bool(records)

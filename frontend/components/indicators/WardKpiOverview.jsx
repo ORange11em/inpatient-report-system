@@ -32,11 +32,12 @@ export function WardKpiOverview({ wardId, wardName, serviceDate, reportMonth, re
       apiRequest("/reports/summary/los?" + new URLSearchParams({ selected: fiscalSelected, ward_id: wardId, status: "all" })),
       apiRequest("/reports/summary/productivity?" + new URLSearchParams({ selected: monthSelected, ward_id: wardId, status: "all" })),
       apiRequest("/reports/summary/productivity-fiscal?" + new URLSearchParams({ selected: fiscalSelected, ward_id: wardId, status: "all" })),
+      apiRequest("/reports/summary/refer?" + new URLSearchParams({ selected: monthSelected, through: monthSelected, ward_id: wardId, status: "all" })),
       apiRequest("/reports/summary/skill-mix?" + new URLSearchParams({ selected: fiscalSelected, ward_id: wardId, status: "all" })),
       apiRequest("/reports/summary/nursing-hours?" + new URLSearchParams({ selected: fiscalSelected, ward_id: wardId, status: "all" })),
       apiRequest("/reports/summary/pressure?" + new URLSearchParams({ selected: fiscalSelected, ward_id: wardId, status: "all" })),
       apiRequest("/reports/summary/readmission?" + new URLSearchParams({ selected: fiscalSelected, ward_id: wardId, status: "all" })),
-    ]).then(([occRes, turnoverRes, losRes, prodRes, prodFiscalRes, skillRes, hoursRes, pressureRes, readmitRes]) => {
+    ]).then(([occRes, turnoverRes, losRes, prodRes, prodFiscalRes, referRes, skillRes, hoursRes, pressureRes, readmitRes]) => {
       if (!active) return;
       const val = res => (res.status === "fulfilled" ? res.value : null);
       const occ = val(occRes);
@@ -44,12 +45,14 @@ export function WardKpiOverview({ wardId, wardName, serviceDate, reportMonth, re
       const los = val(losRes);
       const prod = val(prodRes);
       const prodFiscal = val(prodFiscalRes);
+      const refer = val(referRes);
       const skill = val(skillRes);
       const hours = val(hoursRes);
       const pressure = val(pressureRes);
       const readmit = val(readmitRes);
 
       const occWard = occ?.wards?.find(w => w.ward_id === wardId) || null;
+      const referTotalRow = refer?.rows?.find(row => row[1] === "รวม") || null;
       setState({
         loading: false,
         data: {
@@ -58,6 +61,8 @@ export function WardKpiOverview({ wardId, wardName, serviceDate, reportMonth, re
           los: cellByColumn(los, los?.rows?.[0], "เฉลี่ยปี"),
           productivity: cellByColumn(prod, prod?.rows?.[0], "รวมเดือน (%)"),
           productivityFiscal: cellByColumn(prodFiscal, prodFiscal?.rows?.[0], "รวมปี (%)"),
+          referHours: cellByColumn(refer, referTotalRow, "ชม. ภาระงานส่งต่อเพิ่ม"),
+          referPtTotal: cellByColumn(refer, referTotalRow, "รวมส่งต่อ PT"),
           skillMix: cellByColumn(skill, skill?.rows?.[0], "รวมปี"),
           nursingHours: cellByColumn(hours, hours?.rows?.[0], "รวมปี"),
           pressure: cellByColumn(pressure, pressure?.rows?.[0], "รวมปี"),
@@ -115,6 +120,14 @@ export function WardKpiOverview({ wardId, wardName, serviceDate, reportMonth, re
       value: state.data?.productivityFiscal,
       suffix: "%",
       href: "/reports?" + new URLSearchParams({ kind: "productivity-fiscal", ward: wardId, year: yearStr }),
+    },
+    {
+      key: "refer",
+      label: "ภาระงานส่งต่อผู้ป่วย (Refer)",
+      period: state.data?.referPtTotal != null ? `${monthLabel} · ส่งต่อ ${formatThaiNumber(state.data.referPtTotal)} ราย` : monthLabel,
+      value: state.data?.referHours,
+      suffix: " ชม.",
+      href: "/reports?" + new URLSearchParams({ kind: "refer", ward: wardId, month, through: month }),
     },
     {
       key: "skill-mix",

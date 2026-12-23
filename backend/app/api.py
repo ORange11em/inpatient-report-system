@@ -1231,7 +1231,7 @@ async def summary_report(
     if (through and through.replace(day=1) < selected.replace(day=1)) or selected.year < 3:
         raise HTTPException(status_code=422, detail="date_range_invalid")
     query = select(Ward).where(Ward.is_active.is_(True)).order_by(Ward.display_order, Ward.code)
-    if kind in reports.FISCAL or kind in ("census-day", "census-month", "productivity"):
+    if kind in reports.FISCAL or kind in ("census-day", "census-month", "productivity", "refer"):
         query = query.where(Ward.report_group != 0)
     if ward_id:
         await ensure_ward_read(db, user.id, ward_id)

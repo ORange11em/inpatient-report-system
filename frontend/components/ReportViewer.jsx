@@ -14,7 +14,7 @@ import "@/styles/reports.css";
 const REPORT_GROUPS = [
   { label: "รายงานประจำวันและประจำเดือน", kinds: ["daily", "daily-all", "monthly"] },
   { label: "ยอดคงพยาบาล", kinds: ["census-day", "census-month"], adminOnly: true },
-  { label: "อัตราเตียงและกำลังคนทางการพยาบาล", kinds: ["occupancy", "turnover", "los", "productivity", "productivity-fiscal", "skill-mix", "nursing-hours", "specialty"] },
+  { label: "อัตราเตียงและกำลังคนทางการพยาบาล", kinds: ["occupancy", "turnover", "los", "productivity", "productivity-fiscal", "refer", "skill-mix", "nursing-hours", "specialty"] },
   { label: "ตัวชี้วัดความปลอดภัย", kinds: ["pressure", "pressure-detail", "readmission"] },
 ];
 

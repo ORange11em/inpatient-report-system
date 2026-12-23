@@ -91,3 +91,25 @@ export function olderPending(filters, today = todayISO()) {
   return { ...filters, status: "unconfirmed", customDates: true,
     date_from: "", date_to: dateRangePreset("previousMonth", today).to };
 }
+
+export function referBreakdown(row) {
+  const count = key => Number(row?.[key] || 0);
+  const byGroup = Object.fromEntries(["pt", "nb"].map(group => {
+    const send = count(`${group}_send`);
+    const self = count(`${group}_send_self`);
+    const ambulance = count(`${group}_send_ambulance`);
+    const intubated = count(`${group}_send_intubated`);
+    const unclassified = Math.max(0, send - (self + ambulance + intubated));
+    return [group, { send, self, ambulance, intubated, unclassified }];
+  }));
+  return {
+    pt: byGroup.pt,
+    nb: byGroup.nb,
+    hasRefer: byGroup.pt.send > 0 || byGroup.nb.send > 0,
+    intubatedTotal: byGroup.pt.intubated + byGroup.nb.intubated,
+    hasIntubated: byGroup.pt.intubated > 0 || byGroup.nb.intubated > 0,
+    unclassifiedTotal: byGroup.pt.unclassified + byGroup.nb.unclassified,
+    hasUnclassified: byGroup.pt.unclassified > 0 || byGroup.nb.unclassified > 0,
+  };
+}
+

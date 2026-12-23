@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { clearHistoryPeriod, historyPeriodKey, historyRange, historyStatus, loadHistoryPeriod, olderPending, saveHistoryPeriod, entryFormHref, entryAccess, historyConfirmAllPath, historyStatusCountsPath, groupEntriesByDate } from "../lib/history-view.mjs";
+import { clearHistoryPeriod, historyPeriodKey, historyRange, historyStatus, loadHistoryPeriod, olderPending, saveHistoryPeriod, entryFormHref, entryAccess, historyConfirmAllPath, historyStatusCountsPath, groupEntriesByDate, referBreakdown } from "../lib/history-view.mjs";
 test("แก้ไขใช้หอ วัน ISO และ primary key เวรของรายการ ไม่ใช้ค่าปัจจุบัน", () => {
   const url = new URL(entryFormHref({ ward_id: "example-b", service_date: "2026-10-31", shift_type_id: 73 }), "http://localhost");
   assert.equal(url.pathname, "/entries");
@@ -85,4 +85,31 @@ test("จำช่วงเวลาที่เลือกร่วมกั�
   clearHistoryPeriod(storage);
   assert.equal(loadHistoryPeriod(storage, day), null);
 });
+
+test("referBreakdown แยกเคสส่งต่อ 3 ประเภท ตรวจเคสใส่ท่อวิกฤต และคำนวณส่วนที่ยังไม่จำแนกของข้อมูลเก่า", () => {
+  const classified = referBreakdown({
+    pt_send: 4, pt_send_self: 1, pt_send_ambulance: 2, pt_send_intubated: 1,
+    nb_send: 1, nb_send_self: 0, nb_send_ambulance: 0, nb_send_intubated: 1,
+  });
+  assert.equal(classified.hasRefer, true);
+  assert.equal(classified.hasIntubated, true);
+  assert.equal(classified.intubatedTotal, 2);
+  assert.equal(classified.hasUnclassified, false);
+  assert.equal(classified.pt.unclassified, 0);
+  assert.equal(classified.nb.unclassified, 0);
+
+  const legacy = referBreakdown({ pt_send: 3, pt_send_self: 0, pt_send_ambulance: 0, pt_send_intubated: 0, nb_send: 1 });
+  assert.equal(legacy.hasRefer, true);
+  assert.equal(legacy.hasIntubated, false);
+  assert.equal(legacy.hasUnclassified, true);
+  assert.equal(legacy.pt.unclassified, 3);
+  assert.equal(legacy.nb.unclassified, 1);
+  assert.equal(legacy.unclassifiedTotal, 4);
+
+  const none = referBreakdown({ pt_send: 0, nb_send: 0 });
+  assert.equal(none.hasRefer, false);
+  assert.equal(none.hasIntubated, false);
+  assert.equal(none.hasUnclassified, false);
+});
+
 
