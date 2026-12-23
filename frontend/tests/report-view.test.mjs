@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { dailyReportSummary, defaultReportFilters, displayedReportCell, occupancyDelta, occupancyTable, pressureDrilldownTarget, printColumnGroups, reportCatalog, reportCellValue, reportColumnLabel, reportFilename, reportForChannel, reportHasData, reportPeriod, spreadsheetXML, wardDisplayMeta } from "../lib/report-view.mjs";
+import { dailyReportSummary, defaultReportFilters, displayedReportCell, estimateThaiTextWidth, occupancyDelta, occupancyTable, pressureDrilldownTarget, printColumnGroups, reportCatalog, reportCellValue, reportColumnLabel, reportFilename, reportForChannel, reportHasData, reportPeriod, spreadsheetXML, wardDisplayMeta } from "../lib/report-view.mjs";
 
 test("รายงานที่มีแต่ชื่อหอกับ null ยังไม่มีข้อมูล แต่ศูนย์และจำนวนเวรที่ขาดเป็นข้อมูลจริง", () => {
   assert.equal(reportHasData({kind:"los",rows:[["หอตัวอย่าง",null,null]]}),false);
@@ -111,7 +111,7 @@ test("ตัวชี้วัดฐานศูนย์ยังแสดง�
     assert.equal(reportHasData(result), true);
     assert.equal(reportHasData({ ...result, indicator_rows: [{ ward_id: "ward-10", counts: [null, null] }] }), false);
     assert.equal(displayedReportCell(null, "10/2570", kind), "—");
-    assert.match(spreadsheetXML(result), /<Data ss:Type="String">หอสมมติ<\/Data><\/Cell>(<Cell><Data ss:Type="String"><\/Data><\/Cell>){2}/);
+    assert.match(spreadsheetXML(result), /<Data ss:Type="String">หอสมมติ<\/Data><\/Cell>(<Cell[^>]*><Data ss:Type="String"><\/Data><\/Cell>){2}/);
   }
 });
 
@@ -134,9 +134,9 @@ test("รายงานประจำวันรวมทุกตึก (dai
     columns: ["หอผู้ป่วย", "เวร"],
     rows: [["หอ ก", "ดึก"]],
   });
-  assert.match(dailyAllXml, /<Row><Cell><Data ss:Type="String">แพทย์เวร<\/Data><\/Cell><Cell><Data ss:Type="String"><\/Data><\/Cell><\/Row>/);
-  assert.match(dailyAllXml, /<Row><Cell><Data ss:Type="String">พยาบาลเวรตรวจการ<\/Data><\/Cell><Cell><Data ss:Type="String"><\/Data><\/Cell><\/Row>/);
-  assert.match(dailyAllXml, /<Row><Cell><Data ss:Type="String">หากไม่มีรายชื่อตึก แสดงว่าในวันดังกล่าว ตึกยังไม่มีการบันทึกข้อมูล<\/Data><\/Cell><\/Row>/);
+  assert.match(dailyAllXml, /<Row ss:Height="20"><Cell ss:StyleID="SignLabel"><Data ss:Type="String">แพทย์เวร<\/Data><\/Cell><Cell ss:StyleID="SignLine"[^>]*><Data ss:Type="String"><\/Data><\/Cell><\/Row>/);
+  assert.match(dailyAllXml, /<Row ss:Height="20"><Cell ss:StyleID="SignLabel"><Data ss:Type="String">พยาบาลเวรตรวจการ<\/Data><\/Cell><Cell ss:StyleID="SignLine"[^>]*><Data ss:Type="String"><\/Data><\/Cell><\/Row>/);
+  assert.match(dailyAllXml, /<Row ss:Height="19"><Cell ss:StyleID="Note"[^>]*><Data ss:Type="String">หากไม่มีรายชื่อตึก แสดงว่าในวันดังกล่าว ตึกยังไม่มีการบันทึกข้อมูล<\/Data><\/Cell><\/Row>/);
 
   const dailyXml = spreadsheetXML({
     kind: "daily",
@@ -169,7 +169,7 @@ test("รายงานใช้จำนวนทศนิยมของค�
   const data = { kind: "daily", title: "ตัวอย่าง", period: "29 กุมภาพันธ์ 2571",
     columns: ["เตียง", "Patient Day PT"], rows: [[null, 0], [15, 9000000000]] };
   const xml = spreadsheetXML(data);
-  assert.match(xml, /<Data ss:Type="String"><\/Data><\/Cell><Cell><Data ss:Type="Number">0<\/Data>/);
+  assert.match(xml, /<Data ss:Type="String"><\/Data><\/Cell><Cell[^>]*><Data ss:Type="Number">0<\/Data>/);
   assert.match(xml, /<Data ss:Type="Number">9000000000<\/Data>/);
 });
 
@@ -181,15 +181,17 @@ test("Excel คงชื่อโรงพยาบาล ช่วง ขอบ
     rows: [["หอ ก", 1, 0, 25.5, null]],
   };
   const xml = spreadsheetXML(result);
-  const firstRows = [...xml.matchAll(/<Row><Cell><Data ss:Type="String">([^<]*)<\/Data>/g)]
-    .map(match => match[1]).slice(0, 6);
-  assert.deepEqual(firstRows, [result.title, "โรงพยาบาลอากาศอำนวย", result.period, "หอ ก &amp; ข", result.statusText, "หอผู้ป่วย"]);
-  assert.match(xml, /<Style ss:ID="Decimal2"><NumberFormat ss:Format="#,##0\.00"\/><\/Style>/);
-  assert.match(xml, /<Style ss:ID="Decimal3"><NumberFormat ss:Format="#,##0\.000"\/><\/Style>/);
-  assert.match(xml, /<Cell ss:StyleID="Decimal3"><Data ss:Type="Number">1<\/Data>/);
-  assert.match(xml, /<Cell ss:StyleID="Decimal2"><Data ss:Type="Number">0<\/Data>/);
-  assert.match(xml, /<Cell ss:StyleID="Decimal2"><Data ss:Type="Number">25\.5<\/Data>/);
-  assert.match(xml, /<Cell><Data ss:Type="String"><\/Data><\/Cell><\/Row>/);
+  const firstRows = [...xml.matchAll(/<Row[^>]*><Cell[^>]*><Data ss:Type="String">([^<]*)<\/Data>/g)]
+    .map(match => match[1]);
+  assert.deepEqual(firstRows.slice(0, 5), [result.title, "โรงพยาบาลอากาศอำนวย", result.period, "หอ ก &amp; ข", result.statusText]);
+  assert.equal(firstRows[5], "");
+  assert.equal(firstRows[6], "หอผู้ป่วย");
+  assert.match(xml, /<Style ss:ID="EvenNum2">[\s\S]*?<NumberFormat ss:Format="#,##0\.00"\/><\/Style>/);
+  assert.match(xml, /<Style ss:ID="EvenNum3">[\s\S]*?<NumberFormat ss:Format="#,##0\.000"\/><\/Style>/);
+  assert.match(xml, /<Cell ss:StyleID="EvenNum3"><Data ss:Type="Number">1<\/Data>/);
+  assert.match(xml, /<Cell ss:StyleID="EvenNum2"><Data ss:Type="Number">0<\/Data>/);
+  assert.match(xml, /<Cell ss:StyleID="EvenNum2"><Data ss:Type="Number">25\.5<\/Data>/);
+  assert.match(xml, /<Cell[^>]*><Data ss:Type="String"><\/Data><\/Cell><\/Row>/);
   assert.equal(displayedReportCell(0, "เฉลี่ยนอน NB", "monthly"), "0.00");
   assert.equal(displayedReportCell(1, "เฉลี่ยนอน PT", "census-month"), "1.00");
 });
@@ -279,7 +281,7 @@ test("productivity-fiscal แปลงคอลัมน์ปีงบ แย�
   const xml = spreadsheetXML(reportForChannel(result, "excel"));
   assert.match(xml, /ผลผลิตทางการพยาบาลรายปีงบประมาณ \(Productivity รอบปี\)/);
   assert.match(xml, /ต\.ค\. 68/);
-  assert.match(xml, /ss:StyleID="Decimal2"><Data ss:Type="Number">80\.36<\/Data>/);
+  assert.match(xml, /ss:StyleID="EvenNum2"><Data ss:Type="Number">80\.36<\/Data>/);
   assert.doesNotMatch(xml, /112\.5/);
 });
 
@@ -318,10 +320,100 @@ test("รายงาน refer จัดรูปแบบชม. ภาระ�
   const xml = spreadsheetXML(result);
   assert.match(xml, /สรุปการส่งต่อผู้ป่วยแยกประเภทและภาระงาน \(Refer\)/);
   assert.match(xml, /ตุลาคม 2569/);
-  assert.match(xml, /<Cell><Data ss:Type="Number">6<\/Data><\/Cell>/);
-  assert.match(xml, /<Cell ss:StyleID="Decimal2"><Data ss:Type="Number">3<\/Data><\/Cell>/);
-  assert.match(xml, /<Cell ss:StyleID="Decimal2"><Data ss:Type="Number">7\.5<\/Data><\/Cell>/);
-  assert.match(xml, /<Cell ss:StyleID="Decimal2"><Data ss:Type="Number">10\.5<\/Data><\/Cell>/);
+  assert.match(xml, /<Cell ss:StyleID="EvenNum0"><Data ss:Type="Number">6<\/Data><\/Cell>/);
+  assert.match(xml, /<Cell ss:StyleID="EvenNum2"><Data ss:Type="Number">3<\/Data><\/Cell>/);
+  assert.match(xml, /<Cell ss:StyleID="OddNum2"><Data ss:Type="Number">7\.5<\/Data><\/Cell>/);
+  assert.match(xml, /<Cell ss:StyleID="SubtotalNum2"><Data ss:Type="Number">10\.5<\/Data><\/Cell>/);
 });
 
+test("Excel XML กำหนดความกว้างคอลัมน์ครบถ้วนและรองรับข้อมูลเวรไม่ครบใน occupancy", () => {
+  const columns = ["หอผู้ป่วย", "2026-10", "2026-11", "เฉลี่ยปี (%)", "เฉลี่ยปีก่อน (%)"];
+  const rows = [
+    ["หอผู้ป่วยอายุรกรรมชาย 1", 82.5, "320/19710 เวร", 81.25, 79.1],
+    ["รวมทุกหอที่มีสิทธิ์", 82.5, "320/19710 เวร", 81.25, 79.1],
+  ];
+  const xml = spreadsheetXML({
+    kind: "occupancy",
+    title: "อัตราการครองเตียง",
+    period: "ปีงบประมาณ 2570",
+    scope: "ทุกหอที่มีสิทธิ์",
+    statusText: "สถานะข้อมูล: ทั้งหมด",
+    columns,
+    rows,
+  });
+  const colWidths = [...xml.matchAll(/<Column ss:AutoFitWidth="0" ss:Width="(\d+)"\/>/g)].map(m => Number(m[1]));
+  assert.equal(colWidths.length, columns.length);
+  assert.ok(colWidths[0] >= 135 && colWidths[0] <= 220, `ward width ${colWidths[0]}`);
+  assert.ok(colWidths[2] >= Math.ceil(estimateThaiTextWidth("320/19710 เวร")) + 12, `incomplete shift width ${colWidths[2]}`);
+  assert.match(xml, /<Cell ss:StyleID="EvenIncomplete"><Data ss:Type="String">320\/19710 เวร<\/Data><\/Cell>/);
+  assert.match(xml, /<Cell ss:StyleID="TotalIncomplete"><Data ss:Type="String">320\/19710 เวร<\/Data><\/Cell>/);
+  assert.match(xml, /<Cell ss:StyleID="TotalNum2"><Data ss:Type="Number">82\.5<\/Data><\/Cell>/);
+});
 
+test("Excel XML มีโครงสร้างหัวรายงาน แถวคั่น หัวตาราง สลับสี สรุป และหมายเหตุท้ายตาราง", () => {
+  const result = {
+    kind: "monthly",
+    title: "รายงานประจำเดือน",
+    period: "พฤศจิกายน 2569",
+    scope: "ทุกหอที่มีสิทธิ์",
+    statusText: "สถานะข้อมูล: ทั้งหมด",
+    columns: ["หอผู้ป่วย", "เฉลี่ยนอน PT", "เตียง"],
+    rows: [
+      ["หอ ก", 12.345, 20],
+      ["หอ ข", 8.5, 15],
+      ["รวมหอกลุ่มอายุรกรรม", 10.423, 35],
+      ["รวมทุกหอที่มีสิทธิ์", 10.423, 35],
+    ],
+  };
+  const xml = spreadsheetXML(result);
+  assert.match(xml, /xmlns:o="urn:schemas-microsoft-com:office:office"/);
+  assert.match(xml, /xmlns:x="urn:schemas-microsoft-com:office:excel"/);
+  assert.match(xml, /<Row ss:Height="26"><Cell ss:StyleID="ReportTitle" ss:MergeAcross="2"><Data ss:Type="String">รายงานประจำเดือน<\/Data><\/Cell><\/Row>/);
+  assert.match(xml, /<Row ss:Height="20"><Cell ss:StyleID="ReportOrg" ss:MergeAcross="2"><Data ss:Type="String">โรงพยาบาลอากาศอำนวย<\/Data><\/Cell><\/Row>/);
+  assert.match(xml, /<Row ss:Height="8"><Cell ss:StyleID="Spacer"><Data ss:Type="String"><\/Data><\/Cell><\/Row>/);
+  assert.match(xml, /<Cell ss:StyleID="HeaderLeft"><Data ss:Type="String">หอผู้ป่วย<\/Data><\/Cell>/);
+  assert.match(xml, /<Cell ss:StyleID="HeaderCenter"><Data ss:Type="String">เตียง<\/Data><\/Cell>/);
+  assert.match(xml, /<Cell ss:StyleID="EvenNum3"><Data ss:Type="Number">12\.345<\/Data><\/Cell>/);
+  assert.match(xml, /<Cell ss:StyleID="OddNum3"><Data ss:Type="Number">8\.5<\/Data><\/Cell>/);
+  assert.match(xml, /<Cell ss:StyleID="SubtotalNum3"><Data ss:Type="Number">10\.423<\/Data><\/Cell>/);
+  assert.match(xml, /<Cell ss:StyleID="TotalNum0"><Data ss:Type="Number">35<\/Data><\/Cell>/);
+  assert.match(xml, /ss:LineStyle="Double" ss:Weight="3" ss:Color="#126D69"/);
+  assert.doesNotMatch(xml, /ss:ExpandedColumnCount|ss:ExpandedRowCount/);
+  assert.doesNotMatch(xml, /<Cell\/>/);
+});
+
+test("estimateThaiTextWidth ไม่นับสระและวรรณยุกต์บน-ล่างเกินความกว้างจริง", () => {
+  const plain = estimateThaiTextWidth("กขค");
+  const combined = estimateThaiTextWidth("ก่ข้คีุ๊");
+  assert.equal(combined, plain);
+  assert.ok(estimateThaiTextWidth("หอผู้ป่วยอายุรกรรมหญิง") > estimateThaiTextWidth("หอ ก"));
+});
+
+test("Excel XML ตั้งค่า Print_Titles, Landscape A4, FitWidth, FreezePanes และเรียงลำดับแท็กใน Style ถูกต้อง", () => {
+  const dailyAllXml = spreadsheetXML({
+    kind: "daily-all",
+    title: "รายงานประจำวันรวมทุกตึก",
+    period: "19 พฤศจิกายน 2569",
+    scope: "ทุกหอที่มีสิทธิ์",
+    statusText: "สถานะข้อมูล: ทั้งหมด",
+    columns: ["หอผู้ป่วย", "เวร", "คงเหลือ PT", "คงเหลือ NB", "รับใหม่", "จำหน่าย"],
+    rows: [["หอ ก", "ดึก", 10, 2, 1, 0]],
+  });
+  assert.match(dailyAllXml, /<Names><NamedRange ss:Name="Print_Titles" ss:RefersTo="='รายงาน'!R1:R9"\/><\/Names>/);
+  assert.match(dailyAllXml, /<Layout x:Orientation="Landscape"\/>/);
+  assert.match(dailyAllXml, /<PaperSizeIndex>9<\/PaperSizeIndex>/);
+  assert.match(dailyAllXml, /<FitWidth>1<\/FitWidth>/);
+  assert.match(dailyAllXml, /<FitHeight>0<\/FitHeight>/);
+  assert.match(dailyAllXml, /<FreezePanes\/><FrozenNoSplit\/><SplitHorizontal>9<\/SplitHorizontal><TopRowBottomPane>9<\/TopRowBottomPane><SplitVertical>1<\/SplitVertical><LeftColumnRightPane>1<\/LeftColumnRightPane><ActivePane>0<\/ActivePane>/);
+  assert.match(dailyAllXml, /<Cell ss:StyleID="SignLine" ss:MergeAcross="4"><Data ss:Type="String"><\/Data><\/Cell>/);
+
+  const order = ["Alignment", "Borders", "Font", "Interior", "NumberFormat", "Protection"];
+  const styleBlocks = [...dailyAllXml.matchAll(/<Style ss:ID="[^"]+">([\s\S]*?)<\/Style>/g)];
+  assert.ok(styleBlocks.length > 0);
+  for (const [, body] of styleBlocks) {
+    const tags = [...body.matchAll(/<(Alignment|Borders|Font|Interior|NumberFormat|Protection)\b/g)].map(m => m[1]);
+    for (let i = 1; i < tags.length; i++) {
+      assert.ok(order.indexOf(tags[i]) > order.indexOf(tags[i - 1]), `out-of-order style tags: ${tags.join(",")}`);
+    }
+  }
+});

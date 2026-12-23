@@ -107,7 +107,10 @@ def verify_xml_workbook(path, case=None, scope=None):
         nf = style.find(NS + "NumberFormat")
         if style_id and nf is not None:
             styles[style_id] = nf.attrib.get(NS + "Format")
-    assert styles == {"Decimal2": "#,##0.00", "Decimal3": "#,##0.000"}, (path.name, "styles", styles)
+    for variant in ("Even", "Odd", "Subtotal", "Total"):
+        assert styles.get(f"{variant}Num0") == "#,##0", (path.name, f"{variant}Num0", styles.get(f"{variant}Num0"))
+        assert styles.get(f"{variant}Num2") == "#,##0.00", (path.name, f"{variant}Num2", styles.get(f"{variant}Num2"))
+        assert styles.get(f"{variant}Num3") == "#,##0.000", (path.name, f"{variant}Num3", styles.get(f"{variant}Num3"))
     worksheet = workbook.find(NS + "Worksheet")
     assert worksheet is not None, (path.name, "missing Worksheet")
     table = worksheet.find(NS + "Table")
@@ -123,10 +126,12 @@ def verify_xml_workbook(path, case=None, scope=None):
             cell_text = data_el.text or ""
             if cell_type == "Number":
                 float(cell_text)
+            style_id = cell_el.attrib.get(NS + "StyleID")
             parsed_cells.append({
                 "type": cell_type,
                 "value": cell_text,
-                "style": cell_el.attrib.get(NS + "StyleID"),
+                "style": style_id,
+                "format": styles.get(style_id) if cell_type == "Number" else None,
             })
         xml_rows.append(parsed_cells)
     assert len(xml_rows) > 0, (path.name, "no rows in Table")
@@ -145,7 +150,11 @@ def verify_xml_workbook(path, case=None, scope=None):
             assert [c["value"] for c in xml_rows[h_idx]] == case["xmlHeader"], (path.name, "XML header mismatch")
             body = xml_rows[h_idx + 1:h_idx + 1 + len(case["xmlBody"])]
             assert len(body) == len(case["xmlBody"]), (path.name, "XML body row count mismatch")
-            assert body == case["xmlBody"], (path.name, "XML body values/types/decimal styles mismatch")
+            normalized_body = [
+                [{"type": c["type"], "value": c["value"], "format": c["format"]} for c in r]
+                for r in body
+            ]
+            assert normalized_body == case["xmlBody"], (path.name, "XML body values/types/decimal styles mismatch")
             body_numeric = sum(1 for r in body for c in r if c["type"] == "Number")
             assert body_numeric == case["xmlNumericCells"], (path.name, "XML numeric count mismatch")
         if "xmlBytes" in case:

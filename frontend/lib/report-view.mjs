@@ -129,38 +129,418 @@ export function reportFilename(result) {
   const period = mode === "year" ? "ปีงบ" + f.year : mode === "day" ? day(f.date) : mode === "range" ? month(f.month) + "_ถึง_" + month(f.through) : month(f.month);
   return result.title.replace(/[\\/:*?"<>|]/g, "") + "_" + period + ".xml";
 }
+const THAI_COMBINING_RE = /[\u0E31\u0E34-\u0E3A\u0E47-\u0E4E]/g;
+const INCOMPLETE_SHIFT_RE = /^\d+\/\d+ เวร$/;
+const SHORT_CENTER_COLUMNS = new Set(["วันที่", "วันที่ / ช่วง", "ช่วงข้อมูล", "เวร", "ห้อง", "สถานะ"]);
+const DATE_COLUMNS = new Set(["วันที่", "วันที่ / ช่วง", "ช่วงข้อมูล"]);
+
+const EXCEL_COLORS = {
+  primary: "#126D69",
+  primaryDark: "#0C5754",
+  primarySoft: "#E4F3EF",
+  onPrimary: "#FFFFFF",
+  text: "#18333D",
+  muted: "#536B74",
+  surface: "#FFFFFF",
+  zebra: "#F7FAFA",
+  subtle: "#EAF1F1",
+  border: "#CBD8DC",
+  controlBorder: "#758D95",
+};
+
+const xmlEscape = value => String(value ?? "")
+  .replaceAll("&", "&amp;")
+  .replaceAll("<", "&lt;")
+  .replaceAll(">", "&gt;")
+  .replaceAll('"', "&quot;");
+
+export function estimateThaiTextWidth(value, fontSize = 10) {
+  const text = String(value ?? "").replace(THAI_COMBINING_RE, "");
+  if (!text) return 0;
+  const scale = fontSize / 10;
+  let width = 0;
+  for (const ch of text) {
+    const code = ch.codePointAt(0);
+    if (ch === " " || ch === "." || ch === "," || ch === ":" || ch === ";" || ch === "/" || ch === "-" || ch === "(" || ch === ")") {
+      width += 3.4;
+    } else if (code >= 0x0E01 && code <= 0x0E5B) {
+      width += 6.4;
+    } else if (ch >= "0" && ch <= "9") {
+      width += 5.6;
+    } else if (ch >= "A" && ch <= "Z") {
+      width += 6.5;
+    } else {
+      width += 5.8;
+    }
+  }
+  return width * scale;
+}
+
+function columnBounds(label, index) {
+  if (index === 0 || label === "หอผู้ป่วย") return { min: 135, max: 220 };
+  if (DATE_COLUMNS.has(label)) return { min: 88, max: 150 };
+  if (SHORT_CENTER_COLUMNS.has(label)) return { min: 62, max: 110 };
+  return { min: 54, max: 115 };
+}
+
+function calculateColumnWidths(columns, rows) {
+  const padding = 16;
+  return columns.map((rawLabel, index) => {
+    const label = reportColumnLabel(rawLabel);
+    const { min, max } = columnBounds(rawLabel, index);
+    const headerLines = label.split(/\r?\n/);
+    const widestHeaderLine = Math.max(...headerLines.map(line => estimateThaiTextWidth(line, 10)), 0);
+    // For numeric columns, allow long headers to wrap rather than stretching excessively.
+    const headerContribution = index === 0 || SHORT_CENTER_COLUMNS.has(rawLabel)
+      ? widestHeaderLine + padding
+      : Math.min(widestHeaderLine + padding, max);
+    let maxWidth = headerContribution;
+    for (const row of rows) {
+      const value = reportCellValue(row[index], rawLabel);
+      if (value == null || value === "") continue;
+      const text = typeof value === "number" ? String(value) : String(value);
+      const cellWidth = estimateThaiTextWidth(text, 10) + padding;
+      if (cellWidth > maxWidth) maxWidth = cellWidth;
+    }
+    return Math.round(Math.min(max, Math.max(min, maxWidth)));
+  });
+}
+
+function calculateHeaderHeight(columns, widths) {
+  let maxLines = 1;
+  columns.forEach((rawLabel, index) => {
+    const label = reportColumnLabel(rawLabel);
+    const usableWidth = Math.max(24, (widths[index] ?? 60) - 10);
+    let lines = 0;
+    for (const part of label.split(/\r?\n/)) {
+      const est = estimateThaiTextWidth(part, 10);
+      lines += Math.max(1, Math.ceil(est / usableWidth));
+    }
+    if (lines > maxLines) maxLines = lines;
+  });
+  if (maxLines <= 1) return 28;
+  if (maxLines === 2) return 34;
+  return 42;
+}
+
+function rowVariant(row) {
+  const first = String(row?.[0] ?? "").trim();
+  if (first.startsWith("รวมทุก") || first.startsWith("รวมทั้งหมด")) return "Total";
+  const second = String(row?.[1] ?? "").trim();
+  const third = String(row?.[2] ?? "").trim();
+  if (first.startsWith("รวม") || second === "รวม" || second === "รวมเดือน" || third === "รวม") {
+    return "Subtotal";
+  }
+  return null;
+}
+
+function buildBorderXML(borders) {
+  if (!borders || !borders.length) return "";
+  return "<Borders>" + borders.map(([position, lineStyle, weight, color]) =>
+    `<Border ss:Position="${position}" ss:LineStyle="${lineStyle}" ss:Weight="${weight}" ss:Color="${color}"/>`
+  ).join("") + "</Borders>";
+}
+
+/** Emit SpreadsheetML Style children in strict schema order: Alignment, Borders, Font, Interior, NumberFormat. */
+function buildStyleXML(id, spec) {
+  const parts = [];
+  if (spec.alignment) {
+    const attrs = Object.entries(spec.alignment).map(([k, v]) => `ss:${k}="${v}"`).join(" ");
+    parts.push(`<Alignment ${attrs}/>`);
+  }
+  if (spec.borders) {
+    parts.push(buildBorderXML(spec.borders));
+  }
+  if (spec.font) {
+    const attrs = Object.entries(spec.font).map(([k, v]) => `ss:${k}="${v}"`).join(" ");
+    parts.push(`<Font ${attrs}/>`);
+  }
+  if (spec.interior) {
+    parts.push(`<Interior ss:Color="${spec.interior}" ss:Pattern="Solid"/>`);
+  }
+  if (spec.numberFormat) {
+    parts.push(`<NumberFormat ss:Format="${xmlEscape(spec.numberFormat)}"/>`);
+  }
+  return `<Style ss:ID="${id}">${parts.join("")}</Style>`;
+}
+
+function buildStylesXML() {
+  const C = EXCEL_COLORS;
+  const headerBorders = [
+    ["Top", "Continuous", 1, C.primaryDark],
+    ["Left", "Continuous", 1, C.primaryDark],
+    ["Right", "Continuous", 1, C.primaryDark],
+    ["Bottom", "Continuous", 2, C.primaryDark],
+  ];
+  const styles = [
+    buildStyleXML("Default", {
+      alignment: { Vertical: "Center" },
+      font: { FontName: "Tahoma", Size: 10, Color: C.text },
+    }),
+    buildStyleXML("ReportTitle", {
+      alignment: { Horizontal: "Left", Vertical: "Center" },
+      font: { FontName: "Tahoma", Size: 14, Bold: 1, Color: C.primary },
+    }),
+    buildStyleXML("ReportOrg", {
+      alignment: { Horizontal: "Left", Vertical: "Center" },
+      font: { FontName: "Tahoma", Size: 11, Bold: 1, Color: C.text },
+    }),
+    buildStyleXML("ReportPeriod", {
+      alignment: { Horizontal: "Left", Vertical: "Center" },
+      font: { FontName: "Tahoma", Size: 10, Color: C.text },
+    }),
+    buildStyleXML("ReportMeta", {
+      alignment: { Horizontal: "Left", Vertical: "Center" },
+      font: { FontName: "Tahoma", Size: 10, Color: C.muted },
+    }),
+    buildStyleXML("SignLabel", {
+      alignment: { Horizontal: "Left", Vertical: "Center" },
+      font: { FontName: "Tahoma", Size: 10, Bold: 1, Color: C.text },
+    }),
+    buildStyleXML("SignLine", {
+      alignment: { Horizontal: "Left", Vertical: "Bottom" },
+      borders: [["Bottom", "Continuous", 1, C.controlBorder]],
+      font: { FontName: "Tahoma", Size: 10, Color: C.text },
+    }),
+    buildStyleXML("Spacer", {
+      alignment: { Horizontal: "Left", Vertical: "Center" },
+      font: { FontName: "Tahoma", Size: 10, Color: C.text },
+    }),
+    buildStyleXML("HeaderLeft", {
+      alignment: { Horizontal: "Left", Vertical: "Center", WrapText: 1 },
+      borders: headerBorders,
+      font: { FontName: "Tahoma", Size: 10, Bold: 1, Color: C.onPrimary },
+      interior: C.primary,
+    }),
+    buildStyleXML("HeaderCenter", {
+      alignment: { Horizontal: "Center", Vertical: "Center", WrapText: 1 },
+      borders: headerBorders,
+      font: { FontName: "Tahoma", Size: 10, Bold: 1, Color: C.onPrimary },
+      interior: C.primary,
+    }),
+    buildStyleXML("Note", {
+      alignment: { Horizontal: "Left", Vertical: "Center", WrapText: 1 },
+      font: { FontName: "Tahoma", Size: 9, Italic: 1, Color: C.muted },
+    }),
+  ];
+
+  const variants = [
+    {
+      name: "Even",
+      interior: C.surface,
+      bold: false,
+      borders: [
+        ["Top", "Continuous", 1, C.border],
+        ["Bottom", "Continuous", 1, C.border],
+        ["Left", "Continuous", 1, C.border],
+        ["Right", "Continuous", 1, C.border],
+      ],
+    },
+    {
+      name: "Odd",
+      interior: C.zebra,
+      bold: false,
+      borders: [
+        ["Top", "Continuous", 1, C.border],
+        ["Bottom", "Continuous", 1, C.border],
+        ["Left", "Continuous", 1, C.border],
+        ["Right", "Continuous", 1, C.border],
+      ],
+    },
+    {
+      name: "Subtotal",
+      interior: C.subtle,
+      bold: true,
+      borders: [
+        ["Top", "Continuous", 1, C.controlBorder],
+        ["Bottom", "Continuous", 1, C.controlBorder],
+        ["Left", "Continuous", 1, C.border],
+        ["Right", "Continuous", 1, C.border],
+      ],
+    },
+    {
+      name: "Total",
+      interior: C.primarySoft,
+      bold: true,
+      borders: [
+        ["Top", "Continuous", 1, C.primary],
+        ["Bottom", "Double", 3, C.primary],
+        ["Left", "Continuous", 1, C.border],
+        ["Right", "Continuous", 1, C.border],
+      ],
+    },
+  ];
+
+  for (const v of variants) {
+    const baseFont = { FontName: "Tahoma", Size: 10, ...(v.bold ? { Bold: 1 } : {}), Color: C.text };
+    const mutedFont = { FontName: "Tahoma", Size: 10, ...(v.bold ? { Bold: 1 } : {}), Color: C.muted };
+    styles.push(
+      buildStyleXML(`${v.name}Ward`, {
+        alignment: { Horizontal: "Left", Vertical: "Center", WrapText: 1 },
+        borders: v.borders,
+        font: baseFont,
+        interior: v.interior,
+      }),
+      buildStyleXML(`${v.name}Text`, {
+        alignment: { Horizontal: "Left", Vertical: "Center", WrapText: 1 },
+        borders: v.borders,
+        font: baseFont,
+        interior: v.interior,
+      }),
+      buildStyleXML(`${v.name}Center`, {
+        alignment: { Horizontal: "Center", Vertical: "Center", WrapText: 1 },
+        borders: v.borders,
+        font: baseFont,
+        interior: v.interior,
+      }),
+      buildStyleXML(`${v.name}Incomplete`, {
+        alignment: { Horizontal: "Right", Vertical: "Center" },
+        borders: v.borders,
+        font: mutedFont,
+        interior: v.interior,
+      }),
+      buildStyleXML(`${v.name}Num0`, {
+        alignment: { Horizontal: "Right", Vertical: "Center" },
+        borders: v.borders,
+        font: baseFont,
+        interior: v.interior,
+        numberFormat: "#,##0",
+      }),
+      buildStyleXML(`${v.name}Num2`, {
+        alignment: { Horizontal: "Right", Vertical: "Center" },
+        borders: v.borders,
+        font: baseFont,
+        interior: v.interior,
+        numberFormat: "#,##0.00",
+      }),
+      buildStyleXML(`${v.name}Num3`, {
+        alignment: { Horizontal: "Right", Vertical: "Center" },
+        borders: v.borders,
+        font: baseFont,
+        interior: v.interior,
+        numberFormat: "#,##0.000",
+      }),
+    );
+  }
+  return "<Styles>" + styles.join("") + "</Styles>";
+}
+
+function cellXML(value, type, styleId, mergeAcross = 0) {
+  const mergeAttr = mergeAcross > 0 ? ` ss:MergeAcross="${mergeAcross}"` : "";
+  const styleAttr = styleId ? ` ss:StyleID="${styleId}"` : "";
+  return `<Cell${styleAttr}${mergeAttr}><Data ss:Type="${type}">${xmlEscape(value)}</Data></Cell>`;
+}
+
 export function spreadsheetXML(result) {
-  const escape = s => String(s ?? "").replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;");
   const isDailyAll = result.kind === "daily-all";
-  const header = [
-    [result.title],
-    [REPORT_ORGANIZATION],
-    [result.period],
-    [result.scope],
-    [result.statusText],
-    ...(isDailyAll ? [["แพทย์เวร", ""], ["พยาบาลเวรตรวจการ", ""]] : []),
-    result.columns.map(reportColumnLabel),
+  const columns = result.columns ?? [];
+  const rows = result.rows ?? [];
+  const colCount = columns.length;
+  const mergeAcross = Math.max(0, colCount - 1);
+  const widths = calculateColumnWidths(columns, rows);
+  const headerHeight = calculateHeaderHeight(columns, widths);
+  const signMergeAcross = Math.max(0, Math.min(4, colCount - 2));
+
+  const titleRows = [
+    `<Row ss:Height="26">${cellXML(result.title, "String", "ReportTitle", mergeAcross)}</Row>`,
+    `<Row ss:Height="20">${cellXML(REPORT_ORGANIZATION, "String", "ReportOrg", mergeAcross)}</Row>`,
+    `<Row ss:Height="18">${cellXML(result.period, "String", "ReportPeriod", mergeAcross)}</Row>`,
+    `<Row ss:Height="18">${cellXML(result.scope, "String", "ReportMeta", mergeAcross)}</Row>`,
+    `<Row ss:Height="18">${cellXML(result.statusText, "String", "ReportMeta", mergeAcross)}</Row>`,
   ];
-  const footer = [
-    ...(bedReportNotes[result.kind] ? [[bedReportNotes[result.kind]]] : []),
-    ...(isDailyAll ? [["หากไม่มีรายชื่อตึก แสดงว่าในวันดังกล่าว ตึกยังไม่มีการบันทึกข้อมูล"]] : []),
+  if (isDailyAll) {
+    titleRows.push(
+      `<Row ss:Height="20">${cellXML("แพทย์เวร", "String", "SignLabel")}${cellXML("", "String", "SignLine", signMergeAcross)}</Row>`,
+      `<Row ss:Height="20">${cellXML("พยาบาลเวรตรวจการ", "String", "SignLabel")}${cellXML("", "String", "SignLine", signMergeAcross)}</Row>`,
+    );
+  }
+
+  const spacerRow = `<Row ss:Height="8">${cellXML("", "String", "Spacer")}</Row>`;
+  const headerRow1Based = titleRows.length + 2; // title rows + spacer + table header row
+
+  const tableHeaderRow = `<Row ss:Height="${headerHeight}">` + columns.map((col, i) =>
+    cellXML(reportColumnLabel(col), "String", i === 0 ? "HeaderLeft" : "HeaderCenter")
+  ).join("") + "</Row>";
+
+  const bodyRows = rows.map((row, rowIdx) => {
+    const special = rowVariant(row);
+    const variant = special ?? (rowIdx % 2 === 0 ? "Even" : "Odd");
+    const height = special === "Total" ? 23 : special === "Subtotal" ? 22 : 21;
+    const cells = row.map((rawCell, colIdx) => {
+      const column = columns[colIdx];
+      const value = reportCellValue(rawCell, column);
+      const numeric = typeof value === "number";
+      if (numeric) {
+        const digits = reportCellDigits(value, column, result.kind);
+        const fmtKey = digits === 3 ? "Num3" : digits === 2 ? "Num2" : "Num0";
+        return cellXML(value, "Number", `${variant}${fmtKey}`);
+      }
+      const text = value == null ? "" : String(value);
+      let kindKey = "Text";
+      if (colIdx === 0) {
+        kindKey = "Ward";
+      } else if (result.kind === "occupancy" && INCOMPLETE_SHIFT_RE.test(text)) {
+        kindKey = "Incomplete";
+      } else if (SHORT_CENTER_COLUMNS.has(column) || (special === "Subtotal" && (text === "รวม" || text === "รวมเดือน"))) {
+        kindKey = "Center";
+      }
+      return cellXML(text, "String", `${variant}${kindKey}`);
+    }).join("");
+    return `<Row ss:Height="${height}">${cells}</Row>`;
+  });
+
+  const notes = [
+    ...(bedReportNotes[result.kind] ? [bedReportNotes[result.kind]] : []),
+    ...(isDailyAll ? ["หากไม่มีรายชื่อตึก แสดงว่าในวันดังกล่าว ตึกยังไม่มีการบันทึกข้อมูล"] : []),
   ];
-  const rowXML = (row, data = false) => "<Row>" + row.map((cell, i) => {
-    const column = result.columns[i];
-    const value = data ? reportCellValue(cell, column) : cell;
-    const numeric = typeof value === "number";
-    const digits = data && numeric ? reportCellDigits(value, column, result.kind) : 0;
-    const style = digits ? ' ss:StyleID="Decimal' + digits + '"' : "";
-    return "<Cell" + style + '><Data ss:Type="' + (numeric ? "Number" : "String") + '">' +
-      escape(value) + "</Data></Cell>";
-  }).join("") + "</Row>";
-  const styles = '<Styles><Style ss:ID="Decimal2"><NumberFormat ss:Format="#,##0.00"/></Style>' +
-    '<Style ss:ID="Decimal3"><NumberFormat ss:Format="#,##0.000"/></Style></Styles>';
-  const rows = header.map(row => rowXML(row)).join("") + result.rows.map(row => rowXML(row, true)).join("") +
-    footer.map(row => rowXML(row)).join("");
+  const footerRows = notes.length
+    ? [spacerRow, ...notes.map(note => `<Row ss:Height="19">${cellXML(note, "String", "Note", mergeAcross)}</Row>`)]
+    : [];
+
+  const columnDefs = widths.map(w => `<Column ss:AutoFitWidth="0" ss:Width="${w}"/>`).join("");
+  const freezeVertical = colCount > 1
+    ? "<SplitVertical>1</SplitVertical><LeftColumnRightPane>1</LeftColumnRightPane><ActivePane>0</ActivePane>"
+    : "";
+  const namesXML = `<Names><NamedRange ss:Name="Print_Titles" ss:RefersTo="='รายงาน'!R1:R${headerRow1Based}"/></Names>`;
+  const worksheetOptions =
+    '<WorksheetOptions xmlns="urn:schemas-microsoft-com:office:excel">' +
+    "<PageSetup>" +
+    '<Layout x:Orientation="Landscape"/>' +
+    '<Footer x:Data="&amp;L' + xmlEscape(REPORT_ORGANIZATION) + '&amp;Rหน้า &amp;P / &amp;N"/>' +
+    '<PageMargins x:Bottom="0.5" x:Left="0.35" x:Right="0.35" x:Top="0.5"/>' +
+    "</PageSetup>" +
+    "<FitToPage/>" +
+    "<Print>" +
+    "<ValidPrinterInfo/>" +
+    "<PaperSizeIndex>9</PaperSizeIndex>" +
+    "<FitWidth>1</FitWidth>" +
+    "<FitHeight>0</FitHeight>" +
+    "</Print>" +
+    "<FreezePanes/>" +
+    "<FrozenNoSplit/>" +
+    `<SplitHorizontal>${headerRow1Based}</SplitHorizontal>` +
+    `<TopRowBottomPane>${headerRow1Based}</TopRowBottomPane>` +
+    freezeVertical +
+    "</WorksheetOptions>";
+
   return '<?xml version="1.0" encoding="UTF-8"?><?mso-application progid="Excel.Sheet"?>' +
-    '<Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet">' +
-    styles + '<Worksheet ss:Name="รายงาน"><Table>' + rows + "</Table></Worksheet></Workbook>";
+    '<Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet"' +
+    ' xmlns:o="urn:schemas-microsoft-com:office:office"' +
+    ' xmlns:x="urn:schemas-microsoft-com:office:excel"' +
+    ' xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet">' +
+    buildStylesXML() +
+    '<Worksheet ss:Name="รายงาน">' +
+    namesXML +
+    "<Table>" +
+    columnDefs +
+    titleRows.join("") +
+    spacerRow +
+    tableHeaderRow +
+    bodyRows.join("") +
+    footerRows.join("") +
+    "</Table>" +
+    worksheetOptions +
+    "</Worksheet></Workbook>";
 }
 export function printColumnGroups(result) {
   const count = result.columns.length;

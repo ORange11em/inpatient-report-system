@@ -75,20 +75,25 @@ let page;
     const d=new DOMParser().parseFromString(text,'application/xml'), ns='urn:schemas-microsoft-com:office:spreadsheet';
     return {
       errors:d.querySelectorAll('parsererror').length,
-      styles:Object.fromEntries([...d.querySelectorAll('Style')].map(style=>[
-        style.getAttributeNS(ns,'ID'),style.firstElementChild.getAttributeNS(ns,'Format'),
-      ])),
+      styles:Object.fromEntries([...d.querySelectorAll('Style')].map(style=>{
+        const nf=style.getElementsByTagNameNS(ns,'NumberFormat')[0];
+        return [style.getAttributeNS(ns,'ID'),nf?nf.getAttributeNS(ns,'Format'):null];
+      }).filter(([,fmt])=>fmt!==null)),
       rows:[...d.querySelectorAll('Row')].map(r=>[...r.querySelectorAll('Data')].map(e=>({
         type:e.getAttributeNS(ns,'Type'),value:e.textContent,style:e.parentElement.getAttributeNS(ns,'StyleID'),
       }))),
     };
   },xml);
   assert.equal(exported.errors,0,key+' XML syntax');
-  assert.deepEqual(exported.styles,{Decimal2:'#,##0.00',Decimal3:'#,##0.000'});
+  for(const variant of ['Even','Odd','Subtotal','Total']){
+    assert.equal(exported.styles[variant+'Num0'],'#,##0',key+' '+variant+'Num0 format');
+    assert.equal(exported.styles[variant+'Num2'],'#,##0.00',key+' '+variant+'Num2 format');
+    assert.equal(exported.styles[variant+'Num3'],'#,##0.000',key+' '+variant+'Num3 format');
+  }
   assert.deepEqual(exported.rows.slice(0,5).map(r=>r[0].value),
     [printMeta.title,printMeta.organization,...printMeta.context],key+' XML metadata');
   const ex=kind==='occupancy'?view.occupancyTable(raw):gold[key+'-excel']||raw;
-  const headerIndex=kind==='daily-all'?7:5;
+  const headerIndex=kind==='daily-all'?8:6;
   const expectedXmlHeader=ex.columns.map(view.reportColumnLabel);
   assert.deepEqual(exported.rows[headerIndex].map(c=>c.value),expectedXmlHeader,key+' XML header');
   const body=exported.rows.slice(headerIndex+1,headerIndex+1+ex.rows.length);
@@ -96,9 +101,13 @@ let page;
     const actual=view.reportCellValue(v,ex.columns[i]);
     const numeric=typeof actual==='number';
     const digits=numeric?view.reportCellDigits(actual,ex.columns[i],kind):0;
-    return {type:numeric?'Number':'String',value:actual==null?'':String(actual),style:digits?'Decimal'+digits:null};
+    const format=numeric?(digits===3?'#,##0.000':digits===2?'#,##0.00':'#,##0'):null;
+    return {type:numeric?'Number':'String',value:actual==null?'':String(actual),format};
   }));
-  assert.deepEqual(body,expectedXmlBody,key+' XML values, types and decimal styles');
+  const actualXmlBody=body.map(r=>r.map(c=>({
+    type:c.type,value:c.value,format:c.type==='Number'?(exported.styles[c.style]??null):null,
+  })));
+  assert.deepEqual(actualXmlBody,expectedXmlBody,key+' XML values, types and decimal styles');
   const pdfFile=path.join(pdf,key+'.pdf');
   await page.emulateMedia({media:'print'});
   assert.equal(await page.locator('.report-screen').isVisible(),false);
