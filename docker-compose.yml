@@ -1,0 +1,36 @@
+services:
+  db:
+    image: postgres:17-alpine
+    restart: always
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-inpatient_app}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+      POSTGRES_DB: ${POSTGRES_DB:-inpatient_db}
+      TZ: Asia/Bangkok
+    volumes:
+      - inpatient_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER:-inpatient_app}\" -d \"$${POSTGRES_DB:-inpatient_db}\""]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  web:
+    image: inpatient-web:latest
+    build: .
+    restart: always
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-inpatient_app}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}@db:5432/${POSTGRES_DB:-inpatient_db}
+      APP_ENV: ${APP_ENV:-production}
+      ALLOW_LAN_HTTP: ${ALLOW_LAN_HTTP:-true}
+      SESSION_TTL_MINUTES: ${SESSION_TTL_MINUTES:-480}
+      TZ: Asia/Bangkok
+    ports:
+      - "${WEB_PORT:-7004}:3000"
+
+volumes:
+  inpatient_pgdata:

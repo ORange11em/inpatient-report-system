@@ -18,12 +18,14 @@ class Settings(BaseSettings):
     database_ssl_required: bool = False
     db_ssl_ca_file: str | None = None
     session_ttl_minutes: int = 480
+    allow_lan_http: bool = False
+    cookie_secure: bool | None = None
 
     @model_validator(mode="after")
     def validate_runtime_settings(self):
         if self.session_ttl_minutes < 5 or self.session_ttl_minutes > 1440:
             raise ValueError("SESSION_TTL_MINUTES must be between 5 and 1440")
-        if self.app_env.lower() == "production" and not self.database_ssl_required:
+        if self.app_env.lower() == "production" and not self.database_ssl_required and not self.allow_lan_http:
             raise ValueError("DATABASE_SSL_REQUIRED must be true in production")
         if self.db_ssl_ca_file and not Path(self.db_ssl_ca_file).is_file():
             raise ValueError("DB_SSL_CA_FILE must point to a readable CA file")
@@ -31,6 +33,10 @@ class Settings(BaseSettings):
 
     @property
     def secure_cookies(self) -> bool:
+        if self.cookie_secure is not None:
+            return self.cookie_secure
+        if self.allow_lan_http:
+            return False
         return self.app_env.lower() == "production"
 
     @property

@@ -23,7 +23,7 @@ export function DateField({ label, value, onChange, required = false }) {
       <span>{label}{required && <em> *</em>}</span>
       <input type="date" value={value} onChange={(event) => onChange(event.target.value)} required={required} />
       <small className="field-help">
-        {value ? "วันที่แสดงแบบไทย: " + thaiDateLabel(value) : "ส่งวันที่ไป API ในรูปแบบ Gregorian ISO"}
+        {value ? "วันที่แสดงแบบไทย: " + thaiDateLabel(value) : "เลือกวันที่ตามปฏิทิน พ.ศ."}
       </small>
     </label>
   );

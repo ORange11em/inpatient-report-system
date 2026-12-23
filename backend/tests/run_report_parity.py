@@ -67,8 +67,10 @@ def exercise(origin,credentials):
             for channel in ('print','excel'):tables[kind+'-'+channel]=report(kind,channel=channel)
     t=tables['daily'];rows=t['rows'];check('R01 morning nursing13',cell(t,rows[0],'รวมให้การพยาบาล PT'),13);check('R01 total nursing14',cell(t,rows[-1],'รวมให้การพยาบาล PT'),14)
     check('R01 A day patient days11',cell(t,rows[-1],'Patient Day PT'),11);check('R01 occupancy44',cell(t,rows[-1],'ครองเตียง (%)'),44.0)
-    check('R01 print NB day subtotal source0',cell(tables['daily-print'],tables['daily-print']['rows'][-1],'รวมจำหน่าย NB'),0)
-    check('R01 print NB patient days4',cell(tables['daily-print'],tables['daily-print']['rows'][-1],'Patient Day NB'),4)
+    # The raw PHP printed 0 and 4 because of a typo. Keep both values in the
+    # legacy cell comparison; the application reports the two actual transfers.
+    check('R01 print NB discharges from the five discharge fields',cell(tables['daily-print'],tables['daily-print']['rows'][-1],'รวมจำหน่าย NB'),2)
+    check('R01 print NB patient days after both discharges',cell(tables['daily-print'],tables['daily-print']['rows'][-1],'Patient Day NB'),2)
     t=tables['monthly'];night=next(r for r in t['rows'] if r[2]=='รวมเวรดึก');morning=next(r for r in t['rows'] if r[2]=='รวมเวรเช้า');evening=next(r for r in t['rows'] if r[2]=='รวมเวรบ่าย')
     for label,row,pct in [('night',night,46),('morning',morning,22),('evening',evening,40)]:check('R03 '+label+' final beds25',cell(t,row,'เตียง'),25);check('R03 '+label+' occupancy',cell(t,row,'ครองเตียง (%)'),pct)
     check('R03 month nursing25',cell(t,t['rows'][-1],'รวมให้การพยาบาล PT'),25);check('R03 month occupancy42',cell(t,t['rows'][-1],'ครองเตียง (%)'),42)
@@ -120,7 +122,14 @@ def exercise(origin,credentials):
         variant=report('monthly',status='confirmed',channel=channel);tables['monthly-confirmed-'+channel]=variant
         check('R03 confirmed '+channel+' legacy occupancy44 and nursing14',[cell(variant,variant['rows'][-1],'ครองเตียง (%)'),cell(variant,variant['rows'][-1],'รวมให้การพยาบาล PT')],[44,14])
     span=admin.call('GET','/reports/summary/census-month?'+urlencode(dict(selected='2026-10-01',through='2026-11-01',ward_id=A)))
-    check('R05 range last-month denominator30',cell(span,span['rows'][0],'เฉลี่ยนอน PT'),1.03);tables['census-month-span']=span
+    # 31 patient days over 31 October + 30 November days. PHP reports 1.03
+    # because it retained only November's 30 days.
+    check('R05 range full Gregorian calendar denominator61',cell(span,span['rows'][0],'เฉลี่ยนอน PT'),0.51);tables['census-month-span']=span
+    for channel in ("print", "excel"):
+        variant = admin.call("GET", "/reports/summary/census-month?" + urlencode(dict(
+            selected="2026-10-01", through="2026-11-01", ward_id=A, channel=channel)))
+        check("R05 range " + channel, variant, span)
+        tables["census-month-span-" + channel] = variant
     empty=admin.call('GET','/reports/summary/pressure-detail?'+urlencode(dict(selected='2028-02-01',ward_id=A)))
     check('R14 empty leap calendar29+summary',len(empty['rows']),30);check('R14 empty month summary is not fabricated zero',empty['rows'][-1][2:5],[None,None,None]);tables['pressure-detail-empty']=empty
     admin.call('GET','/reports/summary/daily?selected=2026-11-01&channel=invalid',expected=422)

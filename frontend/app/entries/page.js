@@ -5,15 +5,16 @@ import { AppShell } from "@/components/AppShell";
 import { useAuth } from "@/components/AuthProvider";
 import { apiRequest, getErrorMessage } from "@/lib/api";
 import { preferredWard } from "@/lib/workspace.mjs";
-import { flowFields, types, staff, specialties, countFields, groups, patientDays } from "@/lib/census";
+import { flowFields, referSubtypeFields, types, staff, specialties, countFields, groups, patientDays } from "@/lib/census";
 import { Button, Card, ConfirmDialog, EmptyState, InfoCallout, Legend, PageHeader, Skeleton, StatusBadge, StickyActionBar, Toast } from "@/components/ui";
 import { EntryContextBar } from "@/components/entries/EntryContextBar";
 import { EntryFieldRow, EntryFlowSummary, EntryFocusControls, EntryLayout, EntrySection, revealInvalidField } from "@/components/entries/EntryLayout";
 import { formatThaiDate, formatThaiMonth, formatThaiNumber, formatThaiTime, todayISO } from "@/lib/thai-date.mjs";
-import { entryReview } from "@/lib/entry-workspace.mjs";
+import { entryReview, pressureChange } from "@/lib/entry-workspace.mjs";
 import { monthlyFieldLabels } from "@/lib/indicator-view.mjs";
 import { useEntryEditing } from "@/components/entries/useEntryEditing";
 import { EntryDraftNotice, EntryReview, EntrySavedBanner, EntrySaveSummary } from "@/components/entries/EntryReview";
+import { EntryWardSummary } from "@/components/entries/EntryWardSummary";
 import { EntryActivity } from "@/components/entries/EntryActivity";
 import { satisfactionLink } from "@/lib/satisfaction.mjs";
 import "@/styles/entries.css";
@@ -35,7 +36,7 @@ function entryValidityMessage(value, min) {
   return "";
 }
 
-function EntryNumberInput({ name, label, value, min = 0, required = true, placeholder, fieldProps, onValueChange }) {
+function EntryNumberInput({ name, label, value, min = 0, required = true, placeholder, readOnly = false, fieldProps, onValueChange }) {
   const ref = useRef(null);
   useEffect(() => {
     ref.current?.setCustomValidity(entryValidityMessage(value, min));
@@ -51,12 +52,16 @@ function EntryNumberInput({ name, label, value, min = 0, required = true, placeh
       name={name}
       aria-label={label}
       required={required}
+      readOnly={readOnly}
+      aria-readonly={readOnly || undefined}
       placeholder={placeholder}
       value={value ?? ""}
       onBeforeInput={event => {
+        if (readOnly) { event.preventDefault(); return; }
         if (event.data && !/^[0-9๐-๙]+$/.test(event.data)) event.preventDefault();
       }}
       onChange={event => {
+        if (readOnly) return;
         const next = normalizeDigits(event.target.value);
         if (!/^\d*$/.test(next)) {
           event.currentTarget.setCustomValidity(entryValidityMessage(value, min));
@@ -74,11 +79,11 @@ function initialValues(context) {
   const values = Object.fromEntries(countFields.map(key => [key, entry?.[key] ?? 0]));
   values.pt_on = entry?.pt_on ?? context.pt_on;
   values.nb_on = entry?.nb_on ?? context.nb_on;
-  values.amount_bed = (entry ? entry.amount_bed : context.amount_bed) ?? "";
+  values.amount_bed = (entry?.amount_bed ?? context.standard_bed ?? context.amount_bed) ?? "";
   for (const category of ["n", "s"]) for (const code of specialties) values[code + ":" + category] = 0;
   for (const item of entry?.specialties || []) values[item.specialty_code + ":" + item.category_code] = item.count_value;
-  values.stage2_4_cases = context.pressure?.stage2_4_cases ?? 0;
-  values.at_risk_patient_days = context.pressure?.at_risk_patient_days ?? 0;
+  values.stage2_4_cases = context.pressure?.stage2_4_cases ?? "";
+  values.at_risk_patient_days = context.pressure?.at_risk_patient_days ?? "";
   values.readmit_count = context.readmission?.readmit_count ?? "";
   values.discharge_count = context.readmission?.discharge_count ?? "";
   return values;
@@ -106,6 +111,7 @@ export default function EntriesPage() {
   const readonly = !ward?.can_write || entry?.status === "confirmed";
   const editing = useEntryEditing({ userId: user?.id, selection, context, values, setValues, setDirty, readonly, busy, initialValues, select, open, error });
   const review = entryReview(values);
+  const pressure = afternoon && context ? pressureChange(values, context.pressure) : undefined;
   const monthlyLabels = monthlyFieldLabels(selection.service_date);
   const relatedHref = "/indicators?" + new URLSearchParams({ ward: selection.ward_id, date: selection.service_date, month: selection.service_date.slice(0, 7) });
   const nextShift = shifts.filter(item => item.is_active && item.display_order > shift?.display_order).sort((a, b) => a.display_order - b.display_order)[0];
@@ -197,17 +203,33 @@ export default function EntriesPage() {
     finally { setBusy(false); }
   }
 
-  function input(key, label, min = 0, required = true, placeholder = undefined) {
+  function updateField(key, next) {
+    const updated = { ...values, [key]: next };
+    for (const group of groups) {
+      const subtypeKeys = referSubtypeFields.map(([code]) => `${group}_${code}`);
+      if (subtypeKeys.includes(key)) {
+        updated[`${group}_send`] = subtypeKeys.some(k => updated[k] === "")
+          ? ""
+          : subtypeKeys.reduce((sum, k) => sum + Number(updated[k] || 0), 0);
+      }
+    }
+    setValues(updated);
+    setDirty(true);
+    editing.fieldChanged(key);
+  }
+
+  function input(key, label, min = 0, required = true, placeholder = undefined, isReadOnly = false) {
     return (
       <EntryNumberInput
         name={key}
         label={label}
         min={min}
         required={required}
+        readOnly={isReadOnly}
         placeholder={placeholder}
         value={values[key] ?? ""}
         fieldProps={editing.fieldProps(key)}
-        onValueChange={next => { setValues({ ...values, [key]: next }); setDirty(true); editing.fieldChanged(key); }}
+        onValueChange={next => updateField(key, next)}
       />
     );
   }
@@ -222,6 +244,10 @@ export default function EntriesPage() {
       setError("กรุณากรอกจำนวนผู้ป่วยทั้งสองช่องในส่วนการกลับมารักษาซ้ำ ระบุ 0 ได้เมื่อไม่มีผู้ป่วย");
       return;
     }
+    if (pressure === null) {
+      setError("กรุณากรอกข้อมูลแผลกดทับทั้งสองช่อง ระบุ 0 ได้เมื่อไม่มีผู้ป่วย");
+      return;
+    }
     setConfirmKind("save");
   }
 
@@ -233,7 +259,10 @@ export default function EntriesPage() {
       body.specialties = specialties.flatMap(code => ["n", "s"].map(category => ({
         specialty_code: code, category_code: category, count_value: Number(values[code + ":" + category])
       })));
-      body.pressure = { stage2_4_cases: Number(values.stage2_4_cases), at_risk_patient_days: Number(values.at_risk_patient_days) };
+      if (pressure) {
+        body.pressure = pressure;
+        if (!entry && context.pressure) body.previous_pressure = context.pressure;
+      }
     }
     if (hasReadmit && (Number(values.readmit_count) !== context.readmission?.readmit_count ||
         Number(values.discharge_count) !== context.readmission?.discharge_count)) {
@@ -247,7 +276,7 @@ export default function EntriesPage() {
         body: entry ? { ...body, expected_version: entry.version } : { ...body, ...selection, shift_type_id: shift.id }
       });
       setConfirmKind(null);
-      show({ ...context, entry: result, pressure: body.pressure ?? context.pressure, readmission: body.readmission ?? context.readmission });
+      show({ ...context, entry: result, refer_subtypes_unclassified: false, pressure: body.pressure ?? context.pressure, readmission: body.readmission ?? context.readmission });
       editing.saved();
       window.dispatchEvent(new Event("inpatient-entries-changed"));
       setNotice("บันทึกข้อมูลเวร" + shift.display_name + " แล้ว");
@@ -278,7 +307,7 @@ export default function EntriesPage() {
 
   return <AppShell><EntryLayout>
     <PageHeader title="บันทึกข้อมูลประจำวัน" description={context ? undefined : "เลือกบริบท แล้วกรอกข้อมูลแยกตามกลุ่มในแบบรายงาน"} />
-    <EntryContextBar {...{ wards, shifts, selection, busy, satisfactionHref, shiftStatuses }} select={editing.changeSelection} open={editing.openForm} resetToken={editing.resetToken} requestToken={contextRequest} hasContext={Boolean(context)} />
+    {wards.length > 0 && <EntryContextBar {...{ wards, shifts, selection, busy, satisfactionHref, shiftStatuses }} select={editing.changeSelection} open={editing.openForm} resetToken={editing.resetToken} requestToken={contextRequest} hasContext={Boolean(context)} />}
     {!busy && !error && !wards.length && <Card><EmptyState title="ยังไม่มีหอผู้ป่วยที่ได้รับสิทธิ์" description="ติดต่อผู้ดูแลระบบเพื่อกำหนดหอผู้ป่วยให้บัญชีนี้" /></Card>}
     {!busy && !error && wards.length > 0 && !shifts.some(s => s.is_active) && <InfoCallout tone="warning" title="ยังไม่มีเวรที่เปิดใช้งาน">ติดต่อผู้ดูแลระบบเพื่อตรวจสอบข้อมูลเวร</InfoCallout>}
     {error && <div role="alert" id="entry-error" tabIndex={-1} ref={editing.errorRef}><InfoCallout tone="danger" title="ทำรายการไม่สำเร็จ">{error}</InfoCallout></div>}
@@ -289,27 +318,47 @@ export default function EntriesPage() {
     {context && <form ref={editing.formRef} onSubmit={save} onKeyDown={editing.moveField} onInvalidCapture={revealInvalidField} className="daily-entry-form" aria-label="แบบฟอร์มบันทึกข้อมูลประจำวัน">
       <Card className="entry-form-heading"><div className="entry-heading-label"><h2>{ward?.name} · เวร{shift?.display_name}</h2><p className="ui-muted">{formatThaiDate(selection.service_date, { month: "long" })}</p></div><div className="ui-actions"><StatusBadge status={entry?.status || "unrecorded"} />{readonly ? <StatusBadge status="readonly" /> : <span className="ui-badge ui-tone--neutral">{entry ? "แก้ไข" : "สร้างใหม่"}</span>}</div>{!readonly && <EntryFocusControls />}</Card>
       {!entry && context.source_date && <InfoCallout title="แหล่งข้อมูลยกมา">ยอดผู้ป่วยและจำนวนเตียงจาก {formatThaiDate(context.source_date)} · เวร{shifts.find(s => s.id === context.source_shift_id)?.display_name || context.source_shift_id}</InfoCallout>}
+      {context.refer_subtypes_unclassified && <InfoCallout tone="warning" title="ตรวจสอบการจำแนกประเภทส่งต่อ">ข้อมูลเดิมมียอดส่งต่อรวมแต่ยังไม่ได้จำแนกประเภท ระบบจึงตั้งค่าเริ่มต้นไว้ที่ช่อง "ส่งต่อโดยรถโรงพยาบาล" กรุณาตรวจสอบและปรับจำแนกประเภทให้ตรงตามจริงก่อนบันทึก</InfoCallout>}
       {readonly && <InfoCallout title="อ่านอย่างเดียว">{entry?.status === "confirmed" ? "รายการนี้ยืนยันแล้ว จึงแก้ไขข้อมูลไม่ได้" : "บัญชีนี้ไม่มีสิทธิ์บันทึกหรือแก้ไขข้อมูลในหอผู้ป่วยนี้"}</InfoCallout>}
       {entry && <EntryActivity key={entry.id} entry={entry} />}
       <EntryReview review={review} formRef={editing.formRef} />
-      {afternoon && !readonly && !context.pressure && <InfoCallout tone="warning" title="อย่าลืมบันทึกข้อมูลแผลกดทับของวันนี้"><p>กรอกในส่วนแผลกดทับด้านล่าง ข้อมูลนี้ใช้ร่วมกับหน้าตัวชี้วัดเสริม</p><a href={relatedHref} className="ui-button ui-button--secondary">ไปหน้าตัวชี้วัดเสริม</a></InfoCallout>}
+      {entry && <EntryWardSummary wardId={selection.ward_id} wardName={ward?.name} serviceDate={selection.service_date} refreshKey={`${entry.id}:${entry.version}:${shiftStatusRefresh}`} />}
+      {afternoon && !readonly && !context.pressure && <InfoCallout tone="warning" title="อย่าลืมบันทึกข้อมูลแผลกดทับของวันนี้"><p>เว้นว่างทั้งสองช่องหากยังไม่มีข้อมูล ระบุ 0 เมื่อตรวจแล้วว่าไม่มี ข้อมูลนี้ใช้ร่วมกับหน้าตัวชี้วัดเสริม</p><a href={relatedHref} className="ui-button ui-button--secondary">ไปหน้าตัวชี้วัดเสริม</a></InfoCallout>}
       <EntrySavedBanner lastSavedAt={editing.lastSavedAt} isDirty={editing.isDirty} nextEntryHref={nextEntryHref} onSelectNext={() => setContextRequest(value => value + 1)} />
       <details className="entry-legend"><summary>คำอธิบายช่องข้อมูล</summary><Legend items={[{ label: "PT / NB", description: "แยกช่องตามกลุ่มข้อมูล" }, { label: "ประเภทผู้ป่วย", description: "เรียง 5 → 1" }, { label: "เจ้าหน้าที่", description: staff.join(" · ") }]} /></details>
       <fieldset className="plain-fields entry-fields" disabled={readonly || busy}><div className="entry-sections">
-        <div className="entry-flow-sections">{[[["on"], "ยอดผู้ป่วยยกมา"], [["in", "move"], "การรับ"], [["home", "move_b", "send", "dead", "non_voluntary"], "การจำหน่าย"]].map(([codes, title], index) => <EntrySection first={index === 0} number={index + 1} key={title} title={title} summary={<EntryFlowSummary {...{ values, codes }} />} className={`entry-flow-section entry-flow-section--${index}`}>
-          <div className="entry-data-rows" style={{ "--entry-columns": codes.length }}>{flowFields.filter(([key]) => codes.includes(key)).map(([key,, label]) => <EntryFieldRow key={key} label={key === "on" ? "ยกมา" : label}>{groups.map(group => input(`${group}_${key}`, `${key === "on" ? "ยกมา" : label} ${group.toUpperCase()}`))}</EntryFieldRow>)}</div>
-        </EntrySection>)}</div>
+        <div className="entry-flow-sections">
+          <EntrySection first number={1} title="ยอดผู้ป่วยยกมา" summary={<EntryFlowSummary values={values} codes={["on"]} />} className="entry-flow-section entry-flow-section--0">
+            <div className="entry-data-rows" style={{ "--entry-columns": 1 }}><EntryFieldRow label="ยกมา">{groups.map(group => input(`${group}_on`, `ยกมา ${group.toUpperCase()}`))}</EntryFieldRow></div>
+          </EntrySection>
+          <EntrySection number={2} title="การรับ" summary={<EntryFlowSummary values={values} codes={["in", "move"]} />} className="entry-flow-section entry-flow-section--1">
+            <div className="entry-data-rows" style={{ "--entry-columns": 2 }}>{flowFields.filter(([key]) => ["in", "move"].includes(key)).map(([key,, label]) => <EntryFieldRow key={key} label={label}>{groups.map(group => input(`${group}_${key}`, `${label} ${group.toUpperCase()}`))}</EntryFieldRow>)}</div>
+          </EntrySection>
+          <EntrySection number={3} title="การจำหน่าย" summary={<EntryFlowSummary values={values} codes={["home", "move_b", "dead", "non_voluntary"]} />} className="entry-flow-section entry-flow-section--2">
+            <div className="entry-data-rows" style={{ "--entry-columns": 4 }}>{flowFields.filter(([key]) => ["home", "move_b", "dead", "non_voluntary"].includes(key)).map(([key,, label]) => <EntryFieldRow key={key} label={label}>{groups.map(group => input(`${group}_${key}`, `${label} ${group.toUpperCase()}`))}</EntryFieldRow>)}</div>
+          </EntrySection>
+        </div>
+        <div className="entry-mid-sections">
+          <EntrySection number={4} title="ส่งต่อ (แยกประเภท)" summary={<span className="entry-refer-summary">รวมส่งต่อ {groups.map(group => <strong key={group}>{group.toUpperCase()} {review.refer[group] == null ? "—" : formatThaiNumber(review.refer[group])}</strong>)}</span>} className="entry-flow-section entry-refer-section">
+            <div className="entry-data-rows" style={{ "--entry-columns": referSubtypeFields.length }}>{referSubtypeFields.map(([key, label]) => <EntryFieldRow key={key} label={label}>{groups.map(group => input(`${group}_${key}`, `${label} ${group.toUpperCase()}`))}</EntryFieldRow>)}</div>
+          </EntrySection>
+          <EntrySection number={5} title="รับและจำหน่ายในวันเดียวกัน (A&D)" summary={<EntryFlowSummary values={values} codes={["ad"]} />} className="entry-flow-section entry-ad">
+            <div className="entry-data-rows" style={{ "--entry-columns": 1 }}><EntryFieldRow label="จำนวนผู้ป่วย">{groups.map(group => input(`${group}_ad`, `A&D ${group.toUpperCase()}`))}</EntryFieldRow></div>
+          </EntrySection>
+          <EntrySection number={6} title="จำนวนเตียง" className="entry-flow-section entry-beds">
+            <div className="entry-data-rows" style={{ "--entry-columns": 1 }}><EntryFieldRow single label="จำนวนเตียง">{input("amount_bed", "จำนวนเตียง", 1, true, "ระบุจำนวน", context.standard_bed != null && !user?.is_admin)}</EntryFieldRow></div>
+            {context.standard_bed != null && !user?.is_admin && <p className="ui-field-hint entry-bed-lock-hint">ใช้จำนวนเตียงมาตรฐานของหอผู้ป่วย (แก้ไขได้ที่ผู้ดูแลระบบ)</p>}
+          </EntrySection>
+        </div>
         <div className="entry-core-sections">
-          <EntrySection number="4" title="รับและจำหน่ายในวันเดียวกัน (A&D)" summary={<EntryFlowSummary values={values} codes={["ad"]} />} className="entry-ad"><EntryFieldRow label="จำนวนผู้ป่วย">{groups.map(group => input(`${group}_ad`, `A&D ${group.toUpperCase()}`))}</EntryFieldRow></EntrySection>
-          <EntrySection number="5" title="ประเภทผู้ป่วย" description="กรอกแยกตามประเภท 5 ถึง 1" className="entry-types"><div className="entry-data-rows" style={{ "--entry-columns": types.length }}>{types.map(type => { const typeLabel = type === 5 ? "ประเภท 5 (วิกฤต)" : `ประเภท ${type}`; return <EntryFieldRow single key={type} label={typeLabel}>{input(`patient_type${type}`, typeLabel)}</EntryFieldRow>; })}</div></EntrySection>
-          <EntrySection number="6" title="จำนวนเตียง" className="entry-beds"><EntryFieldRow single label="จำนวนเตียง">{input("amount_bed", "จำนวนเตียง", 1, true, "ระบุจำนวน")}</EntryFieldRow></EntrySection>
-          <EntrySection number="7" title="เจ้าหน้าที่ปฏิบัติงาน" className="entry-staff"><div className="entry-data-rows" style={{ "--entry-columns": staff.length }}>{staff.map(code => <EntryFieldRow single key={code} label={code}>{input(`em_${code.toLowerCase()}`, code)}</EntryFieldRow>)}</div></EntrySection>
+          <EntrySection number={7} title="ประเภทผู้ป่วย" description="กรอกแยกตามประเภท 5 ถึง 1" className="entry-types"><div className="entry-data-rows" style={{ "--entry-columns": types.length }}>{types.map(type => { const typeLabel = type === 5 ? "ประเภท 5 (วิกฤต)" : `ประเภท ${type}`; return <EntryFieldRow single key={type} label={typeLabel}>{input(`patient_type${type}`, typeLabel)}</EntryFieldRow>; })}</div></EntrySection>
+          <EntrySection number={8} title="เจ้าหน้าที่ปฏิบัติงาน" className="entry-staff"><div className="entry-data-rows" style={{ "--entry-columns": staff.length }}>{staff.map(code => <EntryFieldRow single key={code} label={code}>{input(`em_${code.toLowerCase()}`, code)}</EntryFieldRow>)}</div></EntrySection>
         </div>
         {afternoon && <>
-          <EntrySection number="8" title="การให้บริการผู้ป่วยในแต่ละสาขา" description="แยกห้องสามัญและห้องพิเศษตามรหัสสาขาในแบบรายงาน" className="entry-specialties" summary="เฉพาะเวรบ่าย"><p className="entry-patient-days">วันนอนผู้ป่วย {groups.map(group => <strong key={group}>{group.toUpperCase()} {formatThaiNumber(patientDays(values, group))}</strong>)}</p><div className="entry-specialty-rows">{specialties.map(code => <EntryFieldRow key={code} label={code.toUpperCase().replace("_", " ")} captions={["สามัญ", "พิเศษ"]}>{[["n", "สามัญ"], ["s", "พิเศษ"]].map(([category, label]) => input(`${code}:${category}`, `${code.toUpperCase()} ห้อง${label}`))}</EntryFieldRow>)}</div></EntrySection>
-          <EntrySection number="9" title="แผลกดทับประจำวัน" summary="เฉพาะเวรบ่าย" className="entry-pressure"><div className="entry-two-fields"><label className="ui-field"><span>จำนวนครั้งระดับ 2–4</span>{input("stage2_4_cases", "จำนวนครั้งแผลกดทับ")}</label><label className="ui-field"><span>วันนอนรวมของผู้ป่วยเสี่ยง</span>{input("at_risk_patient_days", "วันนอนผู้ป่วยเสี่ยง")}</label></div></EntrySection>
+          <EntrySection number="9" title="การให้บริการผู้ป่วยในแต่ละสาขา" description="แยกห้องสามัญและห้องพิเศษตามรหัสสาขาในแบบรายงาน" className="entry-specialties" summary="เฉพาะเวรบ่าย"><p className="entry-patient-days">วันนอนผู้ป่วย {groups.map(group => <strong key={group}>{group.toUpperCase()} {formatThaiNumber(patientDays(values, group))}</strong>)}</p><div className="entry-specialty-rows">{specialties.map(code => <EntryFieldRow key={code} label={code.toUpperCase().replace("_", " ")} captions={["สามัญ", "พิเศษ"]}>{[["n", "สามัญ"], ["s", "พิเศษ"]].map(([category, label]) => input(`${code}:${category}`, `${code.toUpperCase()} ห้อง${label}`))}</EntryFieldRow>)}</div></EntrySection>
+          <EntrySection number="10" title="แผลกดทับประจำวัน" summary="เฉพาะเวรบ่าย" className="entry-pressure"><div className="entry-two-fields"><label className="ui-field"><span>จำนวนครั้งที่พบแผลกดทับระดับ 2–4</span>{input("stage2_4_cases", "จำนวนครั้งที่พบแผลกดทับระดับ 2–4", 0, false, "ยังไม่บันทึก")}</label><label className="ui-field"><span>วันนอนรวมของผู้ป่วยเสี่ยง</span>{input("at_risk_patient_days", "วันนอนผู้ป่วยเสี่ยง", 0, false, "ยังไม่บันทึก")}</label></div></EntrySection>
         </>}
-        <EntrySection collapsible number={afternoon ? "10" : "8"} title="ข้อมูลรายเดือน (ใช้ร่วมกันทั้งเดือน)" summary={`${formatThaiMonth(selection.service_date)} · ${editing.changed.some(key => ["readmit_count", "discharge_count"].includes(key)) ? "มีการแก้ไขรายเดือน" : context.readmission ? "มีข้อมูลเดือนนี้แล้ว" : "ยังไม่มีข้อมูลเดือนนี้"}`} className="entry-monthly"><InfoCallout title="ลงข้อมูลเดือนละครั้ง">ข้อมูลส่วนนี้ใช้ร่วมกันทั้งเดือนของหอผู้ป่วย การแก้ไขมีผลต่อข้อมูลรายเดือนเดียวกัน</InfoCallout><div className="entry-two-fields"><label className="ui-field"><span>{monthlyLabels.readmit_count}</span>{input("readmit_count", monthlyLabels.readmit_count, 0, false, "เว้นว่างได้หากยังไม่บันทึก")}</label><label className="ui-field"><span>{monthlyLabels.discharge_count}</span>{input("discharge_count", monthlyLabels.discharge_count, 0, false, "เว้นว่างได้หากยังไม่บันทึก")}</label></div><a className="ui-button ui-button--ghost" href={relatedHref}>เปิดข้อมูลเดือนเดียวกันในหน้าตัวชี้วัดเสริม</a></EntrySection>
+        <EntrySection collapsible number={afternoon ? "11" : "9"} title="ข้อมูลรายเดือน (ใช้ร่วมกันทั้งเดือน)" summary={`${formatThaiMonth(selection.service_date)} · ${editing.changed.some(key => ["readmit_count", "discharge_count"].includes(key)) ? "มีการแก้ไขรายเดือน" : context.readmission ? "มีข้อมูลเดือนนี้แล้ว" : "ยังไม่มีข้อมูลเดือนนี้"}`} className="entry-monthly"><InfoCallout title="ลงข้อมูลเดือนละครั้ง">ข้อมูลส่วนนี้ใช้ร่วมกันทั้งเดือนของหอผู้ป่วย การแก้ไขมีผลต่อข้อมูลรายเดือนเดียวกัน</InfoCallout><div className="entry-two-fields"><label className="ui-field"><span>{monthlyLabels.readmit_count}</span>{input("readmit_count", monthlyLabels.readmit_count, 0, false, "เว้นว่างได้หากยังไม่บันทึก")}</label><label className="ui-field"><span>{monthlyLabels.discharge_count}</span>{input("discharge_count", monthlyLabels.discharge_count, 0, false, "เว้นว่างได้หากยังไม่บันทึก")}</label></div><a className="ui-button ui-button--ghost" href={relatedHref}>เปิดข้อมูลเดือนเดียวกันในหน้าตัวชี้วัดเสริม</a></EntrySection>
       </div></fieldset>
       {!readonly && <StickyActionBar className="entry-actions" summary={<EntrySaveSummary {...{ review, editing }} />}><Button type="submit" icon="save" disabled={busy} loading={busy}>{entry ? "บันทึกการแก้ไข" : "บันทึกข้อมูล"}</Button>{entry && <Button className="entry-confirm-button" variant="secondary" icon="check" onClick={confirmEntry} disabled={busy || dirty} aria-describedby={dirty ? "entry-confirm-disabled-reason" : undefined}>ยืนยันการส่งข้อมูล</Button>}{entry && dirty && <p id="entry-confirm-disabled-reason" className="ui-field-hint entry-confirm-hint">บันทึกการแก้ไขก่อน จึงจะยืนยันการส่งข้อมูลได้</p>}</StickyActionBar>}
     </form>}

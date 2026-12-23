@@ -1,0 +1,84 @@
+name: Release Offline Docker Bundle
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to publish (e.g. v0.1.1)"
+        required: true
+        default: "v0.1.1"
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Run backend and frontend unit tests
+        run: |
+          python3 -m pip install --upgrade pip
+          python3 -m pip install -r backend/requirements.txt httpx
+          (cd backend && python3 -m unittest discover -s tests -p "test_*.py" -t .)
+          (cd frontend && npm ci && npm run test:ui)
+
+      - name: Build single-file offline server kit (linux/amd64)
+        run: |
+          bash scripts/build_docker_bundle.sh
+          mkdir -p release-assets inpatient-server-kit
+          gzip -c ../inpatient-docker-bundle.tar > inpatient-server-kit/inpatient-docker-bundle.tar.gz
+          rm -f ../inpatient-docker-bundle.tar
+          cp docker-compose.yml inpatient-server-kit/docker-compose.yml
+          cp .env.server.example inpatient-server-kit/.env.server.example
+          cp scripts/server_start.sh inpatient-server-kit/start.sh
+          chmod +x inpatient-server-kit/start.sh
+          zip -0 -r release-assets/inpatient-server-kit.zip inpatient-server-kit
+          ls -lh release-assets/inpatient-server-kit.zip
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          TAG="${INPUT_TAG:-${GITHUB_REF_NAME}}"
+          cat > release-notes.md <<'EOF'
+          ## ชุดติดตั้งระบบรายงานจำนวนผู้ป่วยใน — โหลดไฟล์เดียวจบ (`linux/amd64`)
+
+          ดาวน์โหลดเพียงไฟล์เดียว: **`inpatient-server-kit.zip`** (ประกอบด้วยโปรแกรมเปล่าและอิมเมจฐานข้อมูลเปล่า ไม่มีข้อมูลผู้ป่วยหรือรหัสผ่านใด ๆ)
+
+          ### สิ่งที่อยู่ข้างใน `inpatient-server-kit.zip` (เฉพาะไฟล์จำเป็น 4 ไฟล์)
+          - `start.sh` — สคริปต์เปิดระบบอัตโนมัติ (สุ่มรหัสผ่านฐานข้อมูลลง `.env` ให้เอง + โหลด Image + สั่ง `docker compose up -d`)
+          - `inpatient-docker-bundle.tar.gz` — Docker Image รวมหน้าเว็บ + หลังบ้าน (`inpatient-web:latest`) และฐานข้อมูล (`postgres:17-alpine`)
+          - `docker-compose.yml` — ไฟล์เปิดระบบ (ค่าเริ่มต้นพอร์ต `7004`)
+          - `.env.server.example` — ไฟล์แม่แบบตั้งค่า
+
+          ### วิธีติดตั้งบนเซิร์ฟเวอร์ (ไม่ต้องแก้ไฟล์ `.env` เอง)
+          ```bash
+          # 1. แตกไฟล์แล้วรันสคริปต์เปิดระบบอัตโนมัติ
+          unzip inpatient-server-kit.zip
+          cd inpatient-server-kit
+          bash start.sh
+
+          # 2. สร้างบัญชีผู้ดูแลระบบ (Admin) คนแรก
+          docker compose exec web sh -c "cd /app/backend && python -m app.cli.create_admin"
+          ```
+
+          เปิดใช้งานผ่านเบราว์เซอร์ในวง LAN / Wi-Fi โรงพยาบาลที่ `http://<IP-เซิร์ฟเวอร์>:7004`
+          EOF
+
+          if gh release view "${TAG}" >/dev/null 2>&1; then
+            gh release upload "${TAG}" --clobber release-assets/inpatient-server-kit.zip
+          else
+            gh release create "${TAG}" \
+              --target "${GITHUB_SHA}" \
+              --latest \
+              --title "${TAG} — ชุดติดตั้งเซิร์ฟเวอร์ไฟล์เดียว (Docker Offline Kit)" \
+              --notes-file release-notes.md \
+              release-assets/inpatient-server-kit.zip
+          fi

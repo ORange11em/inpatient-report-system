@@ -2,7 +2,7 @@
 
 import { Button, Card, DataTable, Icon, StatusBadge } from "@/components/ui";
 import { useMobile } from "@/components/ui/primitives";
-import { entryAccess, entryFormHref, groupEntriesByDate } from "@/lib/history-view.mjs";
+import { entryAccess, entryFormHref, groupEntriesByDate, referBreakdown } from "@/lib/history-view.mjs";
 import { closingCount } from "@/lib/dashboard.mjs";
 import { formatThaiDate, formatThaiNumber, formatThaiTime, todayISO } from "@/lib/thai-date.mjs";
 
@@ -33,7 +33,39 @@ export function HistoryResults({ rows, wards, shifts, user, pendingView, busy, o
       },
       render: id => wards.find(ward => ward.id === id)?.name || "ไม่พบชื่อหอผู้ป่วย",
     },
-    { key: "closing", label: "คงเหลือ PT / NB", render: (_, row) => <span className="history-count-pair"><span>PT <strong>{formatThaiNumber(closingCount(row, "pt"))}</strong></span><span>NB <strong>{formatThaiNumber(closingCount(row, "nb"))}</strong></span></span> },
+    {
+      key: "closing",
+      label: "คงเหลือ PT / NB",
+      render: (_, row) => {
+        const refer = referBreakdown(row);
+        return (
+          <div className="history-count-cell">
+            <span className="history-count-pair">
+              <span>PT <strong>{formatThaiNumber(closingCount(row, "pt"))}</strong></span>
+              <span>NB <strong>{formatThaiNumber(closingCount(row, "nb"))}</strong></span>
+            </span>
+            {refer.hasRefer && (
+              <div className="history-refer-meta">
+                <span className="history-refer-summary">
+                  ส่งต่อ PT <strong>{formatThaiNumber(refer.pt.send)}</strong>
+                  {refer.nb.send > 0 && <> · NB <strong>{formatThaiNumber(refer.nb.send)}</strong></>}
+                </span>
+                {refer.hasIntubated && (
+                  <span className="ui-badge ui-tone--danger history-refer-badge">
+                    <Icon name="warning" />ใส่ท่อ (วิกฤต) {formatThaiNumber(refer.intubatedTotal)}
+                  </span>
+                )}
+                {refer.hasUnclassified && (
+                  <span className="ui-badge ui-tone--warning history-refer-badge">
+                    <Icon name="info" />ยังไม่จำแนกประเภท
+                  </span>
+                )}
+              </div>
+            )}
+          </div>
+        );
+      },
+    },
     {
       key: "amount_bed",
       label: "เตียง",

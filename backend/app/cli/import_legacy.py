@@ -1,7 +1,6 @@
 """Safely import normalized data_all CSV exports into a local development database."""
 import argparse
 import asyncio
-import csv
 import hashlib
 import ipaddress
 import json
@@ -10,15 +9,15 @@ import sys
 from collections import Counter
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
-from urllib.parse import urlsplit
 
 from sqlalchemy import select
+from sqlalchemy.engine import make_url
 from pydantic import Field, ValidationError
 
+from app.cli.legacy_csv import MISSING_TIMES, NULLS, key_counts, load_account_map, parse_timestamp, read_csv, row_key
 from app.config import get_settings
 from app.db import get_session_factory
 from app.models import (
-    AuthSession,
     DailyEntry,
     LegacyKeyMap,
     MigrationBatch,
@@ -39,7 +38,12 @@ SOURCE_SYSTEM = "legacy_inpatient"
 SOURCE_TABLE = "data_all"
 REQUIRED_HEADERS = {"ward", "idate", "wage_type_id", "amount_bed", *COUNTER_FIELDS}
 BANGKOK_TZ = timezone(timedelta(hours=7))
-FORBIDDEN_ACCOUNT_MAP_HEADERS = {"pass_login", "password", "password_hash"}
+DAILY_KEY = ("ward", "idate", "wage_type_id")
+PHP_ALIASES = {
+    f"{field}_{group}": f"{group}_{field}"
+    for group in ("pt", "nb")
+    for field in ("on", "in", "move", "home", "move_b", "send", "dead", "non_voluntary", "ad")
+}
 
 
 def parse_args():
@@ -55,29 +59,21 @@ def check_local_development_target():
     settings = get_settings()
     if settings.app_env.lower() not in {"development", "test"}:
         raise RuntimeError("imports are allowed only when APP_ENV is development or test")
-    parsed = urlsplit(settings.async_database_url())
-    hostname = parsed.hostname or ""
+    parsed = make_url(settings.async_database_url())
+    hostname = parsed.host or ""
     try:
         is_loopback = hostname.lower() == "localhost" or ipaddress.ip_address(hostname).is_loopback
     except ValueError:
         is_loopback = False
     if not is_loopback:
         raise RuntimeError("import tool refuses non-loopback database hosts")
+    if parsed.query:
+        raise RuntimeError("import tool refuses URL query overrides")
     return settings
 
 
 def load_source(path: Path):
-    if not path.is_file():
-        raise RuntimeError("source CSV file was not found")
-    raw_bytes = path.read_bytes()
-    checksum = hashlib.sha256(raw_bytes).hexdigest()
-    with path.open("r", encoding="utf-8-sig", newline="") as handle:
-        reader = csv.DictReader(handle)
-        headers = set(reader.fieldnames or [])
-        missing = sorted(REQUIRED_HEADERS - headers)
-        if missing:
-            raise RuntimeError("source CSV is missing required columns: " + ", ".join(missing))
-        rows = list(reader)
+    checksum, rows, _ = read_csv(path, REQUIRED_HEADERS, aliases=PHP_ALIASES)
     return checksum, rows
 
 
@@ -90,7 +86,7 @@ def parse_source_row(row: dict[str, str]) -> tuple[str, date, int, dict]:
     ward_code = (row.get("ward") or "").strip()
     raw_date = (row.get("idate") or "").strip()
     raw_shift = (row.get("wage_type_id") or "").strip()
-    if not ward_code:
+    if ward_code in NULLS:
         raise ValueError("missing_ward_code")
     if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", raw_date):
         raise ValueError("date_not_iso_gregorian")
@@ -98,14 +94,14 @@ def parse_source_row(row: dict[str, str]) -> tuple[str, date, int, dict]:
         service_date = date.fromisoformat(raw_date)
     except ValueError:
         raise ValueError("invalid_calendar_date") from None
-    if not raw_shift.isdecimal() or int(raw_shift) <= 0:
+    if not raw_shift.isdecimal() or len(raw_shift) > 10 or not 1 <= int(raw_shift) <= 32767:
         raise ValueError("invalid_legacy_shift_id")
     legacy_shift_id = int(raw_shift)
 
     values: dict[str, int | None] = {}
     raw_beds = (row.get("amount_bed") or "").strip()
-    if raw_beds:
-        if not raw_beds.isdecimal() or int(raw_beds) <= 0 or int(raw_beds) > 2147483647:
+    if raw_beds not in NULLS:
+        if len(raw_beds) > 10 or not raw_beds.isdecimal() or int(raw_beds) <= 0 or int(raw_beds) > 2147483647:
             raise ValueError("invalid_amount_bed")
         values["amount_bed"] = int(raw_beds)
     else:
@@ -113,58 +109,33 @@ def parse_source_row(row: dict[str, str]) -> tuple[str, date, int, dict]:
 
     for field in COUNTER_FIELDS:
         raw_value = (row.get(field) or "").strip()
-        if not raw_value:
+        if raw_value in NULLS:
             raise ValueError("blank_count_field")
-        if not raw_value.isdecimal() or int(raw_value) > 2147483647:
+        if len(raw_value) > 10 or not raw_value.isdecimal() or int(raw_value) > 2147483647:
             raise ValueError("invalid_count_field")
         values[field] = int(raw_value)
 
-    if (row.get("i_status") or "").strip() not in ("", "0", "1"):
+    stamp = (row.get("last_date") or "").strip()
+    if stamp not in MISSING_TIMES and parse_last_date(stamp) is None:
+        raise ValueError("invalid_last_date")
+    if (row.get("i_status") or "").strip() not in NULLS | {"0", "1"}:
         raise ValueError("invalid_legacy_confirmation_status")
     return ward_code, service_date, legacy_shift_id, values
 
 
-def load_account_map(map_path: Path | None) -> dict[str, str]:
-    if not map_path:
-        return {}
-    if not map_path.is_file():
-        raise RuntimeError("account map CSV file was not found")
-    with map_path.open("r", encoding="utf-8-sig", newline="") as handle:
-        reader = csv.DictReader(handle)
-        headers = set(reader.fieldnames or [])
-        if FORBIDDEN_ACCOUNT_MAP_HEADERS & {h.strip().lower() for h in headers}:
-            raise RuntimeError("account_map_must_not_contain_credentials")
-        missing = sorted({"legacy_account_id", "target_username"} - headers)
-        if missing:
-            raise RuntimeError("account map CSV is missing required columns: " + ", ".join(missing))
-        mappings = list(reader)
-    actor_map: dict[str, str] = {}
-    for item in mappings:
-        legacy_id = (item.get("legacy_account_id") or "").strip()
-        username = (item.get("target_username") or "").strip().casefold()
-        if legacy_id and username:
-            if legacy_id in actor_map:
-                raise RuntimeError("account map contains duplicate legacy_account_id")
-            actor_map[legacy_id] = username
-    return actor_map
-
-
 def parse_last_date(raw: str | None) -> datetime | None:
-    value = (raw or "").strip()
-    if not value or value in {r"\N", "NULL", "null", "0000-00-00", "0000-00-00 00:00:00"}:
-        return None
     try:
-        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        parsed = parse_timestamp(raw)
     except ValueError:
         return None
-    if parsed.tzinfo is None:
+    if parsed and parsed.tzinfo is None:
         return parsed.replace(tzinfo=BANGKOK_TZ)
     return parsed
 
 
 def resolve_entry_actor_id(row: dict[str, str], resolved_actor: dict[str, User | None], fallback_actor_id):
     raw_user = (row.get("user_update") or "").strip()
-    if raw_user:
+    if raw_user not in NULLS:
         mapped = resolved_actor.get(raw_user)
         if mapped is not None:
             return mapped.id
@@ -184,7 +155,7 @@ async def find_actor(db, username: str | None):
 
 
 async def perform(source_path: Path, apply_changes: bool, actor_username: str | None, account_map_path: Path | None = None):
-    settings = check_local_development_target()
+    check_local_development_target()
     checksum, rows = load_source(source_path)
     actor_map = load_account_map(account_map_path)
     source_dates = []
@@ -250,14 +221,9 @@ async def perform(source_path: Path, apply_changes: bool, actor_username: str | 
                 },
             }
 
-            key_occurrences = Counter()
-            for candidate in rows:
-                try:
-                    candidate_ward, candidate_date, candidate_shift, _ = parse_source_row(candidate)
-                except ValueError:
-                    continue
-                candidate_hash = business_key_hash(candidate_ward, candidate_date, candidate_shift)
-                key_occurrences[candidate_hash] += 1
+            key_occurrences = key_counts(rows, *DAILY_KEY)
+            result["account_counts"] = Counter()
+            actor_digest = hashlib.sha256()
 
             for row in rows:
                 try:
@@ -267,7 +233,7 @@ async def perform(source_path: Path, apply_changes: bool, actor_username: str | 
                     result["error_reasons"][str(exc)] += 1
                     continue
                 source_key_hash = business_key_hash(ward_code, service_date, legacy_shift_id)
-                if key_occurrences[source_key_hash] > 1:
+                if key_occurrences[row_key(row, *DAILY_KEY)] > 1:
                     result["rows_failed"] += 1
                     result["error_reasons"]["duplicate_source_business_key"] += 1
                     continue
@@ -318,6 +284,16 @@ async def perform(source_path: Path, apply_changes: bool, actor_username: str | 
                     result["rows_failed"] += 1
                     result["error_reasons"]["server_schema_validation_error"] += 1
                     continue
+                ref = (row.get("user_update") or "").strip()
+                if ref in NULLS:
+                    reason = "missing"
+                elif ref not in resolved_actor:
+                    reason = "legacy_account_unmapped"
+                elif resolved_actor[ref] is None:
+                    reason = "target_account_missing_or_inactive"
+                else:
+                    reason = "mapped"
+                result["account_counts"][reason] += 1
                 if not apply_changes:
                     result["rows_would_import"] += 1
                     continue
@@ -332,7 +308,10 @@ async def perform(source_path: Path, apply_changes: bool, actor_username: str | 
                 updated_at = parse_last_date(row.get("last_date"))
                 if updated_at is not None:
                     entry_kwargs["updated_at"] = updated_at
+                    entry_kwargs["legacy_updated_at"] = updated_at
                 entry = DailyEntry(**entry_kwargs)
+                # Bind the two actor columns to source keys without persisting an account list.
+                actor_digest.update(source_key_hash.encode() + entry.created_by.bytes + entry.updated_by.bytes)
                 db.add(entry)
                 await db.flush()
                 db.add(LegacyKeyMap(
@@ -353,6 +332,11 @@ async def perform(source_path: Path, apply_changes: bool, actor_username: str | 
                 result["rows_imported"] += 1
 
             if batch:
+                batch.table_results = {SOURCE_TABLE: {
+                    "account_counts": dict(result["account_counts"]),
+                    "actor_digest": actor_digest.hexdigest(),
+                    "error_reasons": dict(result["error_reasons"]),
+                }}
                 batch.rows_imported = result["rows_imported"]
                 batch.rows_rejected = result["rows_failed"]
                 batch.rows_skipped = result["rows_skipped"]

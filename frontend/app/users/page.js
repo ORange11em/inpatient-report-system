@@ -28,12 +28,13 @@ import {
   ROLE_LABELS,
   WARD_ROLE_OPTIONS,
   evaluatePasswordPolicy,
+  requiresWardAssignment,
   summarizeUserRoles,
 } from "@/lib/password-policy.mjs";
 import { formatThaiDate, todayISO } from "@/lib/thai-date.mjs";
 import "@/styles/users.css";
 
-function WardRoleEditor({ wards, value, onChange, disabled = false }) {
+function WardRoleEditor({ wards, value, onChange, disabled = false, required = false }) {
   const [selectedWardId, setSelectedWardId] = useState("");
   const [selectedRole, setSelectedRole] = useState("ward_recorder");
   const wardMap = useMemo(() => new Map(wards.map(item => [item.id, item])), [wards]);
@@ -55,7 +56,10 @@ function WardRoleEditor({ wards, value, onChange, disabled = false }) {
 
   return (
     <div className="users-ward-assign">
-      <h3>สิทธิ์รายหอผู้ป่วย</h3>
+      <h3>
+        สิทธิ์รายหอผู้ป่วย
+        {required && !disabled && <span className="ui-required" aria-hidden="true"> *</span>}
+      </h3>
       {disabled ? (
         <InfoCallout tone="info">
           บทบาทผู้ดูแลระบบสามารถเข้าถึงและจัดการข้อมูลได้ทุกหอผู้ป่วยโดยอัตโนมัติ ไม่จำเป็นต้องกำหนดหอผู้ป่วยเพิ่ม
@@ -77,10 +81,18 @@ function WardRoleEditor({ wards, value, onChange, disabled = false }) {
               onChange={event => setSelectedRole(event.target.value)}
               options={WARD_ROLE_OPTIONS}
             />
-            <Button variant="secondary" icon="plus" onClick={addAssignment} disabled={!selectedWardId}>
+            <Button
+              variant={selectedWardId ? "primary" : "secondary"}
+              icon="plus"
+              onClick={addAssignment}
+              disabled={!selectedWardId}
+            >
               เพิ่มหอผู้ป่วย
             </Button>
           </div>
+          {selectedWardId && (
+            <p className="ui-field-hint">กดปุ่ม “เพิ่มหอผู้ป่วย” เพื่อเพิ่มหอที่เลือกลงรายการก่อนบันทึก</p>
+          )}
           {value.length > 0 ? (
             <ul className="users-assigned-list" aria-label="รายการสิทธิ์รายหอผู้ป่วยที่เลือก">
               {value.map(item => (
@@ -101,7 +113,12 @@ function WardRoleEditor({ wards, value, onChange, disabled = false }) {
               ))}
             </ul>
           ) : (
-            <p className="ui-muted">ยังไม่ได้เลือกหอผู้ป่วย หากต้องการให้บันทึกหรือดูรายงาน กรุณาเลือกอย่างน้อย 1 หอผู้ป่วย</p>
+            <p className={required ? "ui-field-error" : "ui-muted"}>
+              {required && <Icon name="error" />}
+              {required
+                ? "จำเป็นต้องเพิ่มหอผู้ป่วยอย่างน้อย 1 หอ (เลือกหอผู้ป่วยและบทบาท แล้วกดปุ่ม “เพิ่มหอผู้ป่วย”)"
+                : "ยังไม่ได้เลือกหอผู้ป่วย หากต้องการให้บันทึกหรือดูรายงาน กรุณาเลือกอย่างน้อย 1 หอผู้ป่วย"}
+            </p>
           )}
         </>
       )}
@@ -210,6 +227,10 @@ function UsersContent() {
       setCreateError("รหัสผ่านและยืนยันรหัสผ่านไม่ตรงกัน");
       return;
     }
+    if (requiresWardAssignment({ globalRole: createGlobalRole, isActive: true }) && createWardRoles.length === 0) {
+      setCreateError("กรุณาเลือกหอผู้ป่วยและกดปุ่ม “เพิ่มหอผู้ป่วย” อย่างน้อย 1 หอผู้ป่วย");
+      return;
+    }
     setCreateSaving(true);
     try {
       await apiRequest("/admin/users", {
@@ -246,6 +267,13 @@ function UsersContent() {
     event.preventDefault();
     if (!editTarget) return;
     setEditError("");
+    if (
+      requiresWardAssignment({ globalRole: editGlobalRole, isActive: editActive === "true" }) &&
+      editWardRoles.length === 0
+    ) {
+      setEditError("กรุณาเลือกหอผู้ป่วยและกดปุ่ม “เพิ่มหอผู้ป่วย” อย่างน้อย 1 หอผู้ป่วย");
+      return;
+    }
     setEditSaving(true);
     try {
       await apiRequest(`/admin/users/${editTarget.id}`, {
@@ -554,6 +582,7 @@ function UsersContent() {
             value={createWardRoles}
             onChange={setCreateWardRoles}
             disabled={createGlobalRole === "system_admin"}
+            required={requiresWardAssignment({ globalRole: createGlobalRole, isActive: true })}
           />
           {createError && <InfoCallout tone="danger" title="สร้างบัญชีไม่สำเร็จ">{createError}</InfoCallout>}
         </form>
@@ -608,6 +637,7 @@ function UsersContent() {
             value={editWardRoles}
             onChange={setEditWardRoles}
             disabled={editGlobalRole === "system_admin"}
+            required={requiresWardAssignment({ globalRole: editGlobalRole, isActive: editActive === "true" })}
           />
           {editError && <InfoCallout tone="danger" title="บันทึกไม่สำเร็จ">{editError}</InfoCallout>}
         </form>

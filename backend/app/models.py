@@ -25,6 +25,11 @@ DAILY_COUNT_FIELDS = (
     "patient_type1", "patient_type2", "patient_type3", "patient_type4", "patient_type5",
     "em_hn", "em_rn", "em_tn", "em_pn", "em_aid",
 )
+REFER_SUBTYPE_FIELDS = (
+    "pt_send_self", "pt_send_ambulance", "pt_send_intubated",
+    "nb_send_self", "nb_send_ambulance", "nb_send_intubated",
+)
+ANNOUNCEMENT_TITLE_MAX_LENGTH = 255
 
 
 class Base(DeclarativeBase):
@@ -34,7 +39,7 @@ class Base(DeclarativeBase):
 class Announcement(Base):
     __tablename__ = "announcements"
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    title: Mapped[str] = mapped_column(String(240))
+    title: Mapped[str] = mapped_column(String(ANNOUNCEMENT_TITLE_MAX_LENGTH))
     body: Mapped[str] = mapped_column(Text)
     published: Mapped[bool] = mapped_column(default=False)
     version: Mapped[int] = mapped_column(Integer, default=1)
@@ -141,6 +146,7 @@ class DailyEntry(Base):
         CheckConstraint("version >= 1", name="ck_daily_entry_version"),
         CheckConstraint("amount_bed IS NULL OR amount_bed > 0", name="ck_daily_entry_bed_positive"),
         CheckConstraint(" AND ".join(f"{field} >= 0" for field in DAILY_COUNT_FIELDS), name="ck_daily_entry_counts_nonnegative"),
+        CheckConstraint(" AND ".join(f"{field} >= 0" for field in REFER_SUBTYPE_FIELDS), name="ck_daily_entry_refer_subtypes_nonnegative"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
@@ -157,6 +163,9 @@ class DailyEntry(Base):
     pt_home: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
     pt_move_b: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
     pt_send: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    pt_send_self: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    pt_send_ambulance: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    pt_send_intubated: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
     pt_dead: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
     pt_non_voluntary: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
     pt_ad: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
@@ -167,6 +176,9 @@ class DailyEntry(Base):
     nb_home: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
     nb_move_b: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
     nb_send: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    nb_send_self: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    nb_send_ambulance: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    nb_send_intubated: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
     nb_dead: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
     nb_non_voluntary: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
     nb_ad: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
@@ -187,6 +199,8 @@ class DailyEntry(Base):
     updated_by: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now())
+
+    legacy_updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class SpecialtyCount(Base):
@@ -232,6 +246,7 @@ class ReadmissionMonthly(Base):
     discharge_count: Mapped[int] = mapped_column(Integer, nullable=False)
     updated_by: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now())
+    legacy_service_date: Mapped[date | None] = mapped_column(Date)
 
 
 class SubmissionEvent(Base):
@@ -265,6 +280,7 @@ class LegacyKeyMap(Base):
     migration_batch_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True),
         ForeignKey("migration_batches.id", ondelete="SET NULL", name="fk_legacy_key_map_migration_batch"),
+        index=True,
     )
 
 
@@ -318,6 +334,89 @@ class LegacyImportIssue(Base):
     source_table: Mapped[str] = mapped_column(String(80), nullable=False)
     source_row_hash: Mapped[str] = mapped_column(String(64), nullable=False)
     reason_code: Mapped[str] = mapped_column(String(80), nullable=False)
+
+
+class SqlImportBatch(Base):
+    """Staging batch metadata for Web SQL Import & Staging workflow (Wave 3)."""
+    __tablename__ = "sql_import_batches"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('queued', 'processing', 'uploaded', 'validated', 'completed', 'completed_with_issues', 'cancelled', 'failed')",
+            name="ck_sql_import_batch_status",
+        ),
+        Index("ix_sql_import_batches_created_at", "created_at"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    filename: Mapped[str] = mapped_column(String(255), nullable=False)
+    file_checksum: Mapped[str] = mapped_column(String(64), nullable=False)
+    file_size_bytes: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    status: Mapped[str] = mapped_column(String(32), nullable=False, default="queued", server_default="queued")
+    progress_stage: Mapped[str] = mapped_column(String(40), nullable=False, default="uploading", server_default="uploading")
+    progress_percent: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    processed_rows: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    progress_message: Mapped[str | None] = mapped_column(String(255))
+    error_code: Mapped[str | None] = mapped_column(String(64))
+    error_message: Mapped[str | None] = mapped_column(Text)
+    error_ref_id: Mapped[str | None] = mapped_column(String(32))
+    total_rows: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    valid_rows: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    error_rows: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    duplicate_rows: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    skipped_rows: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    imported_rows: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    ignored_tables: Mapped[dict | None] = mapped_column(JSON)
+    table_summary: Mapped[dict | None] = mapped_column(JSON)
+    migration_batch_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("migration_batches.id", ondelete="SET NULL", name="fk_sql_import_batch_migration_batch"),
+    )
+    created_by: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    processing_started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    processing_finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    validated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    imported_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    cancelled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class SqlImportStagingRow(Base):
+    """Individual staged record parsed from an uploaded legacy .sql dump before production commit."""
+    __tablename__ = "sql_import_staging_rows"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('pending', 'valid', 'error', 'duplicate', 'skipped', 'imported')",
+            name="ck_sql_import_staging_row_status",
+        ),
+        Index("ix_sql_import_staging_rows_batch_status", "batch_id", "status"),
+        Index("ix_sql_import_staging_rows_batch_table", "batch_id", "source_table"),
+        UniqueConstraint("batch_id", "row_index", name="uq_sql_import_staging_batch_row_index"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    batch_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("sql_import_batches.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    row_index: Mapped[int] = mapped_column(Integer, nullable=False)
+    source_table: Mapped[str] = mapped_column(String(64), nullable=False)
+    business_key: Mapped[str | None] = mapped_column(String(255))
+    source_key_hash: Mapped[str | None] = mapped_column(String(64))
+    status: Mapped[str] = mapped_column(String(24), nullable=False, default="pending", server_default="pending")
+    previous_status: Mapped[str | None] = mapped_column(String(24))
+    raw_data: Mapped[dict] = mapped_column(JSON, nullable=False)
+    edited_data: Mapped[dict] = mapped_column(JSON, nullable=False)
+    errors: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
+    warnings: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
+    duplicate_info: Mapped[dict | None] = mapped_column(JSON)
+    is_edited: Mapped[bool] = mapped_column(nullable=False, default=False, server_default="false")
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=func.now(),
+        onupdate=func.now(),
+    )
 
 
 Index("ix_daily_entries_service_date", DailyEntry.service_date)

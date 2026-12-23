@@ -1,21 +1,22 @@
 """Safely import normalized legacy supplemental CSV exports (data_split_patient, pressure, readmit, tb_news)."""
 import argparse
 import asyncio
-import csv
 import hashlib
 import json
 import re
 import sys
 import uuid
 from collections import Counter
-from datetime import date, datetime, time, timedelta, timezone
+from datetime import date, datetime, time, timezone
 from pathlib import Path
 
 from sqlalchemy import select
 
-from app.cli.import_legacy import SOURCE_SYSTEM, check_local_development_target, find_actor
+from app.cli.import_legacy import BANGKOK_TZ, SOURCE_SYSTEM, check_local_development_target, find_actor
+from app.cli.legacy_csv import key_counts, load_account_map, read_csv, row_key
 from app.db import get_session_factory
 from app.models import (
+    ANNOUNCEMENT_TITLE_MAX_LENGTH,
     Announcement,
     DailyEntry,
     LegacyImportIssue,
@@ -29,8 +30,6 @@ from app.models import (
     Ward,
 )
 from app.schemas import SPECIALTY_CODES
-
-BANGKOK_TZ = timezone(timedelta(hours=7))
 
 SPLIT_FIELDS: tuple[str, ...] = tuple(
     f"{code}_{category}" for category in ("n", "s") for code in SPECIALTY_CODES
@@ -86,37 +85,14 @@ def parse_args():
     return parser.parse_args()
 
 
-def load_csv_with_headers(path: Path, required_headers: set[str]) -> tuple[str, list[dict[str, str]], set[str]]:
-    if not path.is_file():
-        raise RuntimeError("source CSV file was not found")
-    raw_bytes = path.read_bytes()
-    checksum = hashlib.sha256(raw_bytes).hexdigest()
-    with path.open("r", encoding="utf-8-sig", newline="") as handle:
-        reader = csv.DictReader(handle)
-        headers = set(reader.fieldnames or [])
-        missing = sorted(required_headers - headers)
-        if missing:
-            raise RuntimeError("source CSV is missing required columns: " + ", ".join(missing))
-        rows = list(reader)
-    return checksum, rows, headers
+load_csv_with_headers = read_csv
 
-
-def load_account_map(map_path: Path | None) -> dict[str, str]:
-    if not map_path:
-        return {}
-    _, mappings, headers = load_csv_with_headers(map_path, {"legacy_account_id", "target_username"})
-    forbidden = {"pass_login", "password", "password_hash"} & {h.strip().lower() for h in headers}
-    if forbidden:
-        raise RuntimeError("account_map_must_not_contain_credentials")
-    actor_map: dict[str, str] = {}
-    for item in mappings:
-        legacy_id = (item.get("legacy_account_id") or "").strip()
-        username = (item.get("target_username") or "").strip().casefold()
-        if legacy_id and username:
-            if legacy_id in actor_map:
-                raise RuntimeError("account map contains duplicate legacy_account_id")
-            actor_map[legacy_id] = username
-    return actor_map
+KEY_FIELDS = {
+    "data_split_patient": ("ward", "idate"),
+    "pressure": ("ward", "idate"),
+    "readmit": ("ward", "month1"),
+    "tb_news": ("id",),
+}
 
 
 def safe_row_hash(source_table: str, row: dict[str, str], ordinal: int) -> str:
@@ -156,7 +132,7 @@ def _parse_iso_date(raw_date: str, missing_code: str = "date_not_iso_gregorian")
 def _parse_nonnegative_int(raw_val: str, blank_code: str, invalid_code: str) -> int:
     if _is_null_token(raw_val):
         raise ValueError(blank_code)
-    if not raw_val.isdecimal() or int(raw_val) > 2147483647:
+    if len(raw_val) > 10 or not raw_val.isdecimal() or int(raw_val) > 2147483647:
         raise ValueError(invalid_code)
     return int(raw_val)
 
@@ -239,14 +215,14 @@ def parse_readmit_row(row: dict[str, str]) -> tuple[str, date, date | None, int,
 
 def parse_news_row(row: dict[str, str]) -> tuple[int, str, str, bool, datetime, str | None, list[str]]:
     raw_id = (row.get("id") or "").strip()
-    if _is_null_token(raw_id) or not raw_id.isdecimal() or int(raw_id) <= 0:
+    if len(raw_id) > 10 or not raw_id.isdecimal() or not 1 <= int(raw_id) <= 2147483647:
         raise ValueError("invalid_news_id")
     legacy_id = int(raw_id)
 
     title = (row.get("title_news") or "").strip()
     if _is_null_token(title):
         raise ValueError("blank_news_title")
-    if len(title) > 240:
+    if len(title) > ANNOUNCEMENT_TITLE_MAX_LENGTH:
         raise ValueError("news_title_too_long")
 
     detail = (row.get("detail_news") or "").strip()
@@ -368,31 +344,15 @@ async def perform_table(
             source_dates: list[date] = []
             issues: list[tuple[str, str]] = []
             ordinal_counts: Counter[str] = Counter()
-            key_occurrences: Counter[str] = Counter()
-
-            for candidate in rows:
-                try:
-                    if table_name == "data_split_patient":
-                        w_code, s_date, _ = parse_split_row(candidate)
-                        key_occurrences[supplement_business_key_hash(table_name, w_code, s_date.isoformat(), 3)] += 1
-                    elif table_name == "pressure":
-                        w_code, s_date, _, _ = parse_pressure_row(candidate)
-                        key_occurrences[supplement_business_key_hash(table_name, w_code, s_date.isoformat())] += 1
-                    elif table_name == "readmit":
-                        w_code, rep_month, _, _, _, _ = parse_readmit_row(candidate)
-                        key_occurrences[supplement_business_key_hash(table_name, w_code, rep_month.isoformat())] += 1
-                    elif table_name == "tb_news":
-                        n_id, _, _, _, _, _, _ = parse_news_row(candidate)
-                        key_occurrences[supplement_business_key_hash(table_name, n_id)] += 1
-                except ValueError:
-                    continue
+            fields = KEY_FIELDS[table_name]
+            key_occurrences = key_counts(rows, *fields)
 
             afternoon_shift = None
             if table_name == "data_split_patient":
                 afternoon_shift = await db.scalar(select(ShiftType).where(ShiftType.legacy_shift_id == 3))
 
             for row in rows:
-                canonical_row = json.dumps(row, ensure_ascii=False, sort_keys=True)
+                canonical_row = safe_row_hash(table_name, row, 1)
                 ordinal_counts[canonical_row] += 1
                 row_hash = safe_row_hash(table_name, row, ordinal_counts[canonical_row])
 
@@ -421,7 +381,7 @@ async def perform_table(
                     issues.append((row_hash, reason))
                     continue
 
-                if key_occurrences[source_key_hash] > 1:
+                if key_occurrences[row_key(row, *fields)] > 1:
                     reason = "duplicate_source_business_key"
                     result["rows_failed"] += 1
                     result["error_reasons"][reason] += 1
@@ -566,6 +526,7 @@ async def perform_table(
                         "readmit_count": readmit_count,
                         "discharge_count": discharge_count,
                         "updated_by": actor.id,
+                        "legacy_service_date": source_idate,
                     }
                     if source_idate is not None:
                         item_kwargs["updated_at"] = datetime.combine(source_idate, time.min, tzinfo=timezone.utc)
@@ -638,6 +599,7 @@ async def perform_table(
                         "rows_imported": result["rows_imported"],
                         "rows_skipped": result["rows_skipped"],
                         "rows_failed": result["rows_failed"],
+                        "dedicated_provenance": True,
                         "issue_reasons": dict(result["issue_reasons"]),
                     }
                 }

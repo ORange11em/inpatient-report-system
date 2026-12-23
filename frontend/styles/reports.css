@@ -9,7 +9,10 @@
 .report-screen { min-width: 0; display: grid; gap: var(--space-4); }
 .report-screen > *, .generic-report-table, .generic-report-table .ui-data-table { min-width: 0; max-width: 100%; }
 .report-screen .ui-table-scroll { min-width: 0; width: 100%; max-width: 100%; }
-.report-screen .ui-table { background: var(--color-surface); }
+/* Size screen columns to Thai words and numbers. Keep horizontal scrolling inside the report. */
+.report-screen .ui-table { background: var(--color-surface); table-layout: auto; }
+.generic-report-table .ui-table thead th:not(:first-child) { min-width: 5em; }
+.report-screen .ui-table td.ui-numeric { white-space: nowrap; }
 .generic-report-table .ui-table { min-width: max(var(--table-min-width), calc(var(--report-column-count) * var(--space-16))); }
 .report-screen .ui-table th, .report-screen .ui-table td { font-size: var(--text-sm); padding: var(--space-2); }
 .report-screen .ui-table tbody th, .report-screen .ui-table tfoot th { vertical-align: middle; }
@@ -25,7 +28,7 @@
 .occupancy-report { display: grid; gap: var(--space-4); min-width: 0; }
 .report-legend { display: grid; gap: var(--space-2); font-size: var(--text-sm); color: var(--color-muted); }
 .report-legend p { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin: 0; }
-.occupancy-table { width: 100%; table-layout: fixed; min-width: calc(var(--compact-column-width) + 15 * var(--rail-width)); }
+.occupancy-table { width: 100%; min-width: calc(var(--compact-column-width) + 15 * var(--rail-width)); }
 .occupancy-ward-col { width: var(--compact-column-width); }
 .occupancy-table th, .occupancy-table td { text-align: right; font-variant-numeric: tabular-nums; }
 .occupancy-table th:first-child { text-align: left; }
@@ -67,12 +70,14 @@
   .report-actions { width: 100%; }
   .report-actions .ui-button { flex: 1; }
   .reports-page .ui-filter-bar > .ui-button, .reports-page .ui-filter-form .ui-actions .ui-button { width: 100%; }
+  .report-screen { --compact-column-width: 7rem; }
   .report-screen .ui-table .report-ward-name--has-short .report-ward-full { display: none; }
   .report-screen .ui-table .report-ward-name--has-short .report-ward-short { display: inline; }
   .reports-toast { bottom: calc(var(--mobile-nav-height) + var(--space-4) + env(safe-area-inset-bottom, 0px)); }
 }
 @media print {
   @page { size: A4 landscape; margin: 12mm 10mm; }
+  body:has(.reports-page) { background: var(--color-surface); }
   .reports-page { display: block; max-width: none; gap: 0; }
   .reports-page > .ui-page-header, .reports-filters, .report-screen, .reports-page .ui-toast-region { display: none !important; }
   .reports-page .report-output { display: block; border: 0; padding: 0; margin: 0; border-radius: 0; box-shadow: none; container-type: normal; }
@@ -81,6 +86,7 @@
   .report-print-panel:first-child { break-before: auto; }
   .report-print-only table { width: 100%; min-width: 0; border-collapse: collapse; table-layout: fixed; font-size: var(--report-print-text); }
   .report-print-ward-col { width: 15%; }
+  .report-print-annual-col { width: 7.5%; }
   .report-print-only th, .report-print-only td { border: var(--border-width) solid var(--color-control-border); padding: var(--space-1); font-size: inherit; overflow-wrap: anywhere; line-height: var(--leading-body); text-align: right; vertical-align: middle; font-variant-numeric: tabular-nums; }
   .report-print-only tr > :first-child { text-align: left; }
   .report-print-only thead { display: table-header-group; }

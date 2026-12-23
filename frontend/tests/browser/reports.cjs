@@ -1,3 +1,4 @@
+const { browserOptions } = require('./browser-options.cjs');
 const fs=require('fs'),path=require('path'),assert=require('node:assert/strict');
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
 const fixtures=require('./report-fixtures.cjs');
@@ -7,7 +8,7 @@ fs.mkdirSync(out,{recursive:true});fs.mkdirSync(pdfOut,{recursive:true});fs.mkdi
 let admin=true,empty=false,fail=false,catalogFail=false,overviewFail=false,slow=0,nullOnly=false;
 const reads=[],mutations=[],errors=[],checks=[],sizes=[],exportChecks=[];
 const modes={daily:'day','daily-all':'day',monthly:'month','census-day':'day','census-month':'range',turnover:'year',los:'year',occupancy:'year',productivity:'month',specialty:'range','skill-mix':'year','nursing-hours':'year',pressure:'year','pressure-detail':'month',readmission:'year'};
-(async()=>{const browser=await chromium.launch({headless:true,channel:'msedge'});try{
+(async()=>{const browser=await chromium.launch({headless:true,...browserOptions});try{
 const context=await browser.newContext({viewport:{width:1440,height:1000},locale:'th-TH',timezoneId:'Asia/Bangkok',reducedMotion:'reduce',acceptDownloads:true});
 await context.addInitScript(()=>{const D=Date,t=D.parse('2026-11-19T03:00:00Z');window.Date=new Proxy(D,{construct(T,a){return Reflect.construct(T,a.length?a:[t])},get(T,p){return p==='now'?()=>t:Reflect.get(T,p)}})});
 await context.route('**/api/v1/**',async route=>{const req=route.request(),u=new URL(req.url()),p=u.pathname.slice(7);let body={},status=200;

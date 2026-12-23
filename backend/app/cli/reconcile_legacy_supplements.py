@@ -4,7 +4,7 @@ import asyncio
 import json
 import sys
 from collections import Counter
-from datetime import timezone
+from datetime import datetime, time, timezone
 from pathlib import Path
 from uuid import UUID
 
@@ -12,6 +12,7 @@ from sqlalchemy import select
 
 from app.cli.import_legacy import SOURCE_SYSTEM
 from app.cli.import_legacy_supplements import (
+    KEY_FIELDS,
     REQUIRED_HEADERS_BY_TABLE,
     SPLIT_FIELDS,
     SUPPORTED_TABLES,
@@ -25,13 +26,14 @@ from app.cli.import_legacy_supplements import (
     parse_split_row,
     supplement_business_key_hash,
 )
-from app.cli.reconcile_legacy import ensure_local_dev_database
+from app.cli.reconcile_legacy import ensure_local_dev_database, verified_batch
+from app.cli.legacy_csv import key_counts, row_key
 from app.db import get_session_factory
 from app.models import (
     Announcement,
     DailyEntry,
     LegacyKeyMap,
-    MigrationBatch,
+    ShiftType,
     PressureDaily,
     ReadmissionMonthly,
     SpecialtyCount,
@@ -64,12 +66,8 @@ async def reconcile_table(
 
     factory = get_session_factory()
     async with factory() as db:
-        batch = await db.get(MigrationBatch, batch_id)
-        if not batch or batch.source_system != SOURCE_SYSTEM or batch.state not in {"completed", "completed_with_errors"}:
-            raise RuntimeError("completed import batch was not found")
-        if batch.source_checksum != source_checksum:
-            raise RuntimeError("source checksum differs from the selected import batch")
-
+        batch = await verified_batch(db, batch_id, source_checksum, table_name)
+        metadata = (batch.table_results or {}).get(table_name, {})
         target_table = TARGET_TABLE_BY_SOURCE[table_name]
         batch_maps = (
             await db.execute(
@@ -91,36 +89,38 @@ async def reconcile_table(
 
         used_hashes: set[str] = set()
         errors: Counter[str] = Counter()
+        if metadata and (batch.rows_seen != len(rows) or batch.rows_imported != len(batch_maps)):
+            errors["batch_count_mismatch"] += 1
         skips: Counter[str] = Counter()
-        occurrences: Counter[str] = Counter()
+        fields = KEY_FIELDS[table_name]
+        occurrences = key_counts(rows, *fields)
+        duplicate_hashes = set()
         parsed_rows = []
+        legacy_idate_fallback_matches = 0
 
         for row in rows:
             try:
                 if table_name == "data_split_patient":
                     ward_code, service_date, counts = parse_split_row(row)
                     source_hash = supplement_business_key_hash(table_name, ward_code, service_date.isoformat(), 3)
-                    occurrences[source_hash] += 1
                     parsed_rows.append((source_hash, ward_code, service_date, counts))
                 elif table_name == "pressure":
                     ward_code, service_date, cases, risk_days = parse_pressure_row(row)
                     source_hash = supplement_business_key_hash(table_name, ward_code, service_date.isoformat())
-                    occurrences[source_hash] += 1
                     parsed_rows.append((source_hash, ward_code, service_date, cases, risk_days))
                 elif table_name == "readmit":
                     ward_code, reporting_month, source_idate, readmit_count, discharge_count, _ = parse_readmit_row(row)
                     source_hash = supplement_business_key_hash(table_name, ward_code, reporting_month.isoformat())
-                    occurrences[source_hash] += 1
                     parsed_rows.append((source_hash, ward_code, reporting_month, source_idate, readmit_count, discharge_count))
                 elif table_name == "tb_news":
                     legacy_id, title, detail, published, created_at, legacy_user, _ = parse_news_row(row)
                     source_hash = supplement_business_key_hash(table_name, legacy_id)
-                    occurrences[source_hash] += 1
                     parsed_rows.append((source_hash, legacy_id, title, detail, published, created_at, legacy_user))
+                if occurrences[row_key(row, *fields)] > 1:
+                    duplicate_hashes.add(source_hash)
             except ValueError as exc:
                 errors[str(exc)] += 1
 
-        duplicate_hashes = {key for key, count in occurrences.items() if count > 1}
         if table_name == "data_split_patient":
             source_totals = {field: 0 for field in (*SPLIT_FIELDS, "normal_total", "special_total")}
             target_totals = {field: 0 for field in (*SPLIT_FIELDS, "normal_total", "special_total")}
@@ -170,7 +170,13 @@ async def reconcile_table(
                 ).all()
                 target_map = {(item.specialty_code, item.category_code): item.count_value for item in spec_rows}
                 matched_rows += 1
+                ward = await db.scalar(select(Ward).where(Ward.legacy_code == ward_code))
+                shift = await db.scalar(select(ShiftType).where(ShiftType.legacy_shift_id == 3))
                 row_mismatch = len(target_map) != len(counts)
+                if (not ward or not shift or entry.ward_id != ward.id or entry.service_date != service_date
+                        or entry.shift_type_id != shift.id):
+                    mismatch_fields["afternoon_entry"] += 1
+                    row_mismatch = True
                 for code in SPECIALTY_CODES:
                     for cat in ("n", "s"):
                         field = f"{code}_{cat}"
@@ -247,8 +253,16 @@ async def reconcile_table(
                 if int(target.discharge_count) != discharge_count:
                     mismatch_fields["discharge_count"] += 1
                     row_mismatch = True
+                if source_idate is None and target.legacy_service_date is not None:
+                    mismatch_fields["idate_provenance"] += 1
+                    row_mismatch = True
                 if source_idate is not None:
-                    target_date = target.updated_at.astimezone(timezone.utc).date() if target.updated_at else None
+                    target_date = target.legacy_service_date
+                    if (target_date is None and not metadata.get("dedicated_provenance")
+                            and target.updated_at == datetime.combine(source_idate, time.min, tzinfo=timezone.utc)):
+                        # Pre-0009 imports encoded the source calendar date as exact UTC midnight.
+                        target_date = source_idate
+                        legacy_idate_fallback_matches += 1
                     if target_date == source_idate:
                         target_totals["provenance_idate_rows"] += 1
                     else:
@@ -291,7 +305,13 @@ async def reconcile_table(
                 if bool(target.published) != published:
                     mismatch_fields["published"] += 1
                     row_mismatch = True
-                if actor_map and target.publisher_username != expected_publisher:
+                if target.created_at != created_at:
+                    mismatch_fields["created_at"] += 1
+                    row_mismatch = True
+                if target.updated_by != (mapped_user.id if mapped_user else None):
+                    mismatch_fields["updated_by"] += 1
+                    row_mismatch = True
+                if target.publisher_username != expected_publisher:
                     mismatch_fields["publisher_username"] += 1
                     row_mismatch = True
                 if row_mismatch:
@@ -320,6 +340,8 @@ async def reconcile_table(
             if not (source_only or target_only_or_stale or mismatched_rows or errors)
             else "mismatch_or_unresolved",
         }
+        if table_name == "readmit":
+            summary["legacy_idate_fallback_matches"] = legacy_idate_fallback_matches
         await db.rollback()
         return summary
 

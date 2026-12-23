@@ -18,9 +18,10 @@ from html.parser import HTMLParser
 
 ROOT = Path(__file__).resolve().parents[2]
 LEGACY = ROOT.parent / 'inpatient'
-OUT = ROOT / 'docs/screenshots/parity-phase-4'
+OUT = Path(os.environ.get("REPORT_PARITY_OUT", ROOT / "docs/screenshots/parity-phase-4"))
 BIN = Path('C:/xampp/mysql/bin')
-PHP = Path('C:/xampp/php/php.exe')
+PHP = Path(os.environ.get("PHP_BIN", "php" if os.name != "nt" else "C:/xampp/php/php.exe"))
+MARIA = Path(os.environ.get("MARIADB_BASEDIR", "/usr"))
 
 
 class Tables(HTMLParser):
@@ -57,11 +58,40 @@ class LegacyProbe:
         self.flags=subprocess.CREATE_NO_WINDOW if os.name=='nt' else 0
     def __enter__(self):
         self.log=(self.work/'server.log').open('w',encoding='utf-8')
+        try:
+            if os.name == "nt":
+                self.start_windows()
+            else:
+                self.start_unix()
+            return self.prepare_reports()
+        except BaseException:
+            self.close()
+            raise
+
+    def start_windows(self):
+        self.client_bin = BIN / 'mysql.exe'
         installed=subprocess.run([str(BIN/'mysql_install_db.exe'),'--datadir='+str(self.work/'data'),'--password='+self.password,'--port='+str(self.port),'--silent'],stdout=self.log,stderr=self.log,creationflags=self.flags)
         if installed.returncode:raise RuntimeError('Private MariaDB initialization failed; see private log')
         ini=self.work/'server.ini';ini.write_text('[mysqld]\nbasedir=C:/xampp/mysql\ndatadir='+str(self.work/'data').replace('\\','/')+'\nport='+str(self.port)+'\nbind-address=127.0.0.1\nskip-name-resolve\n',encoding='utf-8')
         self.server=subprocess.Popen([str(BIN/'mysqld.exe'),'--defaults-file='+str(ini)],stdout=self.log,stderr=self.log,creationflags=self.flags)
         client=self.work/'client.ini';client.write_text(f'[client]\nuser=root\npassword={self.password}\nhost=127.0.0.1\nport={self.port}\n',encoding='utf-8');self.client=client
+
+    def start_unix(self):
+        # A private Unix socket in mkdtemp (0700), no TCP, no machine configuration.
+        self.client_bin = MARIA / "bin/mariadb"
+        sock = self.work / "db.sock"
+        self.client = self.work / "client.ini"
+        self.client.write_text(f"[client]\nuser=root\nsocket={sock}\n", encoding="utf-8")
+        opts = ["--no-defaults", f"--basedir={MARIA}", f"--datadir={self.work / 'data'}"]
+        subprocess.run([MARIA / "bin/mariadb-install-db", *opts,
+                        "--auth-root-authentication-method=normal", "--skip-test-db"],
+                       check=True, stdout=self.log, stderr=self.log)
+        self.server = subprocess.Popen(
+            [MARIA / "sbin/mariadbd", *opts, "--skip-networking", f"--socket={sock}",
+             f"--pid-file={self.work / 'db.pid'}", "--innodb-buffer-pool-size=32M"],
+            stdout=self.log, stderr=self.log)
+
+    def prepare_reports(self):
         for _ in range(100):
             p=self.sql('SELECT 1;',check=False)
             if p.returncode==0:break
@@ -77,13 +107,15 @@ class LegacyProbe:
                     shutil.copyfile(p,copy/folder/p.name)
         for name in ('sess_uin.php','header.php','footer.php','menu.php','account_data.php'):(copy/name).write_text('<?php ?>',encoding='utf-8')
         connection={'host':'127.0.0.1','port':self.port,'password':self.password,'database':'parity_phase4'}
+        if os.name != "nt":
+            connection.update(host="localhost", port=0, password="", socket=str(self.work / "db.sock"))
         self.context=self.work/'connection.json';self.context.write_text(json.dumps(connection),encoding='utf-8')
-        (copy/'connect.php').write_text("<?php $qa=json_decode(file_get_contents(getenv('PARITY_CONNECTION')),true);mysqli_report(MYSQLI_REPORT_OFF);$conn=new mysqli($qa['host'],'root',$qa['password'],$qa['database'],$qa['port']);$conn->set_charset('utf8');$conn->query(\"SET sql_mode=''\"); ?>",encoding='utf-8')
+        (copy/'connect.php').write_text("<?php $qa=json_decode(file_get_contents(getenv('PARITY_CONNECTION')),true);mysqli_report(MYSQLI_REPORT_OFF);$conn=new mysqli($qa['host'],'root',$qa['password'],$qa['database'],$qa['port'],isset($qa['socket'])?$qa['socket']:null);$conn->set_charset('utf8');$conn->query(\"SET sql_mode=''\"); ?>",encoding='utf-8')
         self.wrapper=self.work/'run.php';self.wrapper.write_text("<?php error_reporting(0);foreach(['sub_paid_nb','send_nb_all','dead_nb_all','in_nb','in_nb2_m'] as $bare){define($bare,0);}register_shutdown_function(function(){ $e=error_get_last();if($e&&in_array($e['type'],[E_ERROR,E_PARSE,E_COMPILE_ERROR]))fwrite(STDERR,json_encode($e));});if(!function_exists('split')){function split($pattern,$text){return preg_split('~'.$pattern.'~',$text);}}if(!function_exists('mysql_fetch_row')){function mysql_fetch_row($result){return $result->fetch_row();}}date_default_timezone_set('Asia/Bangkok');$request=json_decode(file_get_contents($argv[1]),true);$_POST=$request['post'];$_GET=$request['get'];$_SESSION=['sess_ward'=>$request['ward'],'sess_uinid'=>'synthetic_admin','sess_uinname'=>'ผู้ดูแลสมมติ'];$_COOKIE=['cook_id'=>1];chdir($request['dir']);include $request['file'];",encoding='utf-8')
         self.copy=copy;OUT.mkdir(parents=True,exist_ok=True)
         return self
     def sql(self,text,check=True):
-        r=subprocess.run([str(BIN/'mysql.exe'),'--defaults-file='+str(self.client),'--default-character-set=utf8','--batch','--skip-column-names'],input=text.encode(),capture_output=True,creationflags=self.flags)
+        r=subprocess.run([str(self.client_bin),'--defaults-file='+str(self.client),'--default-character-set=utf8','--batch','--skip-column-names'],input=text.encode(),capture_output=True,creationflags=self.flags)
         if check and r.returncode:raise RuntimeError('Synthetic MariaDB SQL failed: '+r.stderr.decode(errors='replace')[:300])
         return r
     def insert(self,table,values):
@@ -96,12 +128,19 @@ class LegacyProbe:
         html=r.stdout.decode('utf-8',errors='replace');(OUT/(name+'.html')).write_text(html,encoding='utf-8')
         parser=Tables();parser.feed(html)
         return dict(file=file,exit_code=r.returncode,error=r.stderr.decode('utf-8',errors='replace')[-2000:],tables=[t['rows'] for t in parser.tables if t['rows']])
-    def __exit__(self,*args):
-        if self.server:
-            subprocess.run([str(BIN/'mysqladmin.exe'),'--defaults-file='+str(self.client),'shutdown'],stdout=self.log,stderr=self.log,creationflags=self.flags)
-            try:self.server.wait(timeout=15)
-            except subprocess.TimeoutExpired:self.server.terminate();self.server.wait(timeout=10)
+    def __exit__(self, *args):
+        self.close()
+
+    def close(self):
+        if self.server and self.server.poll() is None:
+            if os.name == "nt":
+                subprocess.run([str(BIN/'mysqladmin.exe'),'--defaults-file='+str(self.client),'shutdown'],
+                               stdout=self.log, stderr=self.log, creationflags=self.flags)
+            else:
+                self.server.terminate()
+            self.server.wait(timeout=20)
         self.log.close()
+        shutil.rmtree(self.work)
 
 
 def free_port():

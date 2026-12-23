@@ -65,7 +65,11 @@ class InpatientRules(TestCase):
         self.assertEqual(reports.fiscal_value("skill-mix",rows,self.shifts), 60)
         for code, expected in (("10", 7.5), ("28", 7.5), ("12", 12), ("13", 12)):
             self.ward.legacy_code = code
-            for channel in ("screen", "print", "excel"):
+            # productivity.php:183–229 weights type 5 differently from the linked document.
+            screen = reports.productivity_report(rows, self.shifts, self.wards, self.day)["rows"][0]
+            self.assertEqual(screen[1], 28.57)
+            self.assertEqual(screen[-1], 17.86 if code == "10" else 28.57)
+            for channel in ("print", "excel"):
                 result = reports.productivity_report(rows, self.shifts, self.wards, self.day, channel)["rows"][0]
                 self.assertAlmostEqual(result[1], round(expected * 100 / 42, 2))
                 self.assertAlmostEqual(result[-1], round(expected * 100 / 42, 2))

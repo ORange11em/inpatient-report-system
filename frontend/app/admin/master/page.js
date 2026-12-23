@@ -9,6 +9,7 @@ import {
   Button,
   Card,
   DataTable,
+  ConfirmDialog,
   Dialog,
   EmptyState,
   InfoCallout,
@@ -43,6 +44,9 @@ function MasterManagementContent() {
   const [wardSearch, setWardSearch] = useState("");
   const [wardDialogOpen, setWardDialogOpen] = useState(false);
   const [wardCode, setWardCode] = useState("");
+  const [wardLegacyCode, setWardLegacyCode] = useState("");
+  const [wardStatusTarget, setWardStatusTarget] = useState(null);
+  const [savingWardStatus, setSavingWardStatus] = useState(false);
   const [wardName, setWardName] = useState("");
   const [wardShortName, setWardShortName] = useState("");
   const [wardOrder, setWardOrder] = useState("0");
@@ -54,6 +58,7 @@ function MasterManagementContent() {
   const [shiftsState, setShiftsState] = useState("loading");
   const [shiftCreateOpen, setShiftCreateOpen] = useState(false);
   const [shiftCode, setShiftCode] = useState("");
+  const [shiftLegacyId, setShiftLegacyId] = useState("");
   const [shiftName, setShiftName] = useState("");
   const [shiftOrder, setShiftOrder] = useState("0");
   const [shiftCreateError, setShiftCreateError] = useState("");
@@ -77,12 +82,19 @@ function MasterManagementContent() {
   const [capacityResetToken, setCapacityResetToken] = useState(0);
   const [capacityError, setCapacityError] = useState("");
   const [capacitySaving, setCapacitySaving] = useState(false);
+  const [editCapacityTarget, setEditCapacityTarget] = useState(null);
+  const [editCapacityTo, setEditCapacityTo] = useState("");
+  const [editCapacityBeds, setEditCapacityBeds] = useState("");
+  const [editCapacityError, setEditCapacityError] = useState("");
+  const [editCapacitySaving, setEditCapacitySaving] = useState(false);
+  const [deleteCapacityTarget, setDeleteCapacityTarget] = useState(null);
+  const [deleteCapacitySaving, setDeleteCapacitySaving] = useState(false);
 
   const loadWards = useCallback(async () => {
     if (!user?.is_admin) return;
     setWardsState("loading");
     try {
-      const items = await apiRequest("/wards");
+      const items = await apiRequest("/wards?include_inactive=true");
       setWards(items);
       setWardsState(items.length ? "ready" : "empty");
       setCapacityWardId(old => (items.some(item => item.id === old) ? old : items[0]?.id || ""));
@@ -155,6 +167,7 @@ function MasterManagementContent() {
   // --- Ward actions ---
   function openCreateWard() {
     setWardCode("");
+    setWardLegacyCode("");
     setWardName("");
     setWardShortName("");
     setWardOrder("0");
@@ -189,6 +202,7 @@ function MasterManagementContent() {
         body: {
           code,
           name,
+          legacy_code: wardLegacyCode.trim() || null,
           short_name: shortName || null,
           display_order: orderNum,
         },
@@ -204,10 +218,34 @@ function MasterManagementContent() {
     }
   }
 
+  async function saveWardStatus() {
+    if (savingWardStatus || !wardStatusTarget) return;
+    setSavingWardStatus(true);
+    setWardError("");
+    try {
+      const updated = await apiRequest("/wards/" + wardStatusTarget.id, {
+        method: "PATCH", csrfToken, body: { is_active: !wardStatusTarget.is_active },
+      });
+      setToast({
+        tone: "success",
+        title: updated.is_active ? "เปิดใช้งานหอผู้ป่วยแล้ว" : "ปิดใช้งานหอผู้ป่วยแล้ว",
+        description: updated.name,
+      });
+      setWardStatusTarget(null);
+      await loadWards();
+      workspace?.retry?.();
+    } catch (error) {
+      setWardError(getErrorMessage(error, "เปลี่ยนสถานะหอผู้ป่วยไม่สำเร็จ"));
+    } finally {
+      setSavingWardStatus(false);
+    }
+  }
+
   // --- Shift actions ---
   function openCreateShift() {
     const nextOrder = shifts.length ? Math.max(...shifts.map(item => item.display_order || 0)) + 1 : 1;
     setShiftCode("");
+    setShiftLegacyId("");
     setShiftName("");
     setShiftOrder(String(Math.min(nextOrder, 32767)));
     setShiftCreateError("");
@@ -239,6 +277,7 @@ function MasterManagementContent() {
         body: {
           code,
           display_name: displayName,
+          legacy_shift_id: shiftLegacyId === "" ? null : Number(shiftLegacyId),
           display_order: Number(shiftOrder),
         },
       });
@@ -373,6 +412,82 @@ function MasterManagementContent() {
     }
   }
 
+  function openEditCapacity(row) {
+    setEditCapacityTarget(row);
+    setEditCapacityTo(row.effective_to || "");
+    setEditCapacityBeds(String(row.bed_count ?? ""));
+    setEditCapacityError("");
+  }
+
+  async function submitEditCapacity(event) {
+    event.preventDefault();
+    if (!editCapacityTarget || !capacityWardId) return;
+    setEditCapacityError("");
+    if (editCapacityTo && !parseISODate(editCapacityTo)) {
+      setEditCapacityError("กรุณาระบุวันที่สิ้นสุดให้ถูกต้อง หรือเว้นว่างหากใช้งานต่อเนื่อง");
+      return;
+    }
+    if (editCapacityTo && editCapacityTo < editCapacityTarget.effective_from) {
+      setEditCapacityError("วันที่สิ้นสุดต้องไม่อยู่ก่อนวันที่เริ่มใช้งาน");
+      return;
+    }
+    const beds = Number(editCapacityBeds);
+    if (editCapacityBeds === "" || !Number.isSafeInteger(beds) || beds < 1 || beds > 2147483647) {
+      setEditCapacityError("กรุณาระบุจำนวนเตียงมาตรฐานตั้งแต่ 1 เตียงขึ้นไป");
+      return;
+    }
+    setEditCapacitySaving(true);
+    try {
+      await apiRequest(`/wards/${capacityWardId}/capacity/${encodeURIComponent(editCapacityTarget.effective_from)}`, {
+        method: "PATCH",
+        csrfToken,
+        body: {
+          bed_count: beds,
+          effective_to: editCapacityTo || null,
+        },
+      });
+      setEditCapacityTarget(null);
+      setToast({
+        tone: "success",
+        title: "แก้ไขความจุเตียงมาตรฐานสำเร็จ",
+        description: `ปรับเป็น ${formatThaiNumber(beds)} เตียง (เริ่ม ${formatThaiDate(editCapacityTarget.effective_from)}) เรียบร้อยแล้ว`,
+      });
+      await loadCapacity(capacityWardId);
+    } catch (error) {
+      setEditCapacityError(getErrorMessage(error, "แก้ไขความจุเตียงไม่สำเร็จ กรุณาลองใหม่"));
+    } finally {
+      setEditCapacitySaving(false);
+    }
+  }
+
+  async function confirmDeleteCapacity() {
+    if (!deleteCapacityTarget || !capacityWardId || deleteCapacitySaving) return;
+    setDeleteCapacitySaving(true);
+    try {
+      await apiRequest(`/wards/${capacityWardId}/capacity/${encodeURIComponent(deleteCapacityTarget.effective_from)}`, {
+        method: "DELETE",
+        csrfToken,
+      });
+      const removedDate = deleteCapacityTarget.effective_from;
+      setDeleteCapacityTarget(null);
+      setToast({
+        tone: "success",
+        title: "ลบช่วงความจุเตียงมาตรฐานแล้ว",
+        description: `ลบช่วงเริ่มใช้งานวันที่ ${formatThaiDate(removedDate)} เรียบร้อยแล้ว`,
+      });
+      await loadCapacity(capacityWardId);
+    } catch (error) {
+      setToast({
+        tone: "danger",
+        title: "ลบช่วงความจุเตียงไม่สำเร็จ",
+        description: getErrorMessage(error, "ไม่สามารถลบช่วงความจุเตียงได้ กรุณาลองใหม่"),
+      });
+      setDeleteCapacityTarget(null);
+    } finally {
+      setDeleteCapacitySaving(false);
+    }
+  }
+
   if (!user?.is_admin) {
     return (
       <div className="master-page">
@@ -410,12 +525,20 @@ function MasterManagementContent() {
       sortable: true,
       render: value => value || <span className="ui-muted">—</span>,
     },
+    { key: "legacy_code", label: "รหัสหอเดิม", render: value => value || "—" },
     {
       key: "is_active",
       label: "สถานะ",
       render: value => (
         <StatusBadge status={value ? "confirmed" : "readonly"} label={value ? "ใช้งานอยู่" : "ปิดใช้งาน"} />
       ),
+    },
+    {
+      key: "id",
+      label: "จัดการ",
+      render: (_, row) => <Button variant="secondary" onClick={() => { setWardError(""); setWardStatusTarget(row); }}>
+        {row.is_active ? "ปิดใช้งาน" : "เปิดใช้งาน"}
+      </Button>,
     },
   ];
 
@@ -493,6 +616,20 @@ function MasterManagementContent() {
       sortable: true,
       compare: (a, b) => (a.bed_count ?? 0) - (b.bed_count ?? 0),
       render: value => `${formatThaiNumber(value)} เตียง`,
+    },
+    {
+      key: "actions",
+      label: "การจัดการ",
+      render: (_value, row) => (
+        <div className="master-row-actions">
+          <Button variant="secondary" icon="edit" onClick={() => openEditCapacity(row)}>
+            แก้ไข
+          </Button>
+          <Button variant="ghost" onClick={() => setDeleteCapacityTarget(row)}>
+            ลบ
+          </Button>
+        </div>
+      ),
     },
   ];
 
@@ -701,7 +838,7 @@ function MasterManagementContent() {
               description={selectedCapacityWard ? `${selectedCapacityWard.name} (${selectedCapacityWard.code})` : undefined}
             >
               <InfoCallout tone="info" className="master-callout">
-                ประวัติช่วงความจุเตียงที่บันทึกแล้วแสดงแบบอ่านอย่างเดียว โดยช่วงวันที่ที่เพิ่มใหม่ต้องไม่ซ้อนทับกับช่วงที่มีอยู่เดิม
+                หากเพิ่มช่วงใหม่ที่มีวันเริ่มใช้งานหลังช่วงเดิมที่ยังเปิดต่อเนื่อง ระบบจะปิดช่วงเดิมอัตโนมัติในวันก่อนหน้า และสามารถแก้ไขหรือลบช่วงที่ตั้งค่าผิดได้จากปุ่มด้านขวา
               </InfoCallout>
 
               <DataTable
@@ -748,6 +885,8 @@ function MasterManagementContent() {
             onChange={event => setWardCode(event.target.value)}
             disabled={wardSaving}
           />
+          <TextInput label="รหัสหอเดิม" maxLength={64} value={wardLegacyCode}
+            onChange={event => setWardLegacyCode(event.target.value)} disabled={wardSaving} />
           <TextInput
             label="ชื่อเต็มหอผู้ป่วย"
             required
@@ -782,6 +921,14 @@ function MasterManagementContent() {
           )}
         </form>
       </Dialog>
+
+      <ConfirmDialog open={Boolean(wardStatusTarget)}
+        title={wardStatusTarget?.is_active ? "ปิดใช้งานหอผู้ป่วย" : "เปิดใช้งานหอผู้ป่วย"}
+        description={wardStatusTarget?.name} confirmLabel="เปลี่ยนสถานะ"
+        loading={savingWardStatus} onConfirm={saveWardStatus}
+        onClose={() => { if (!savingWardStatus) setWardStatusTarget(null); }}>
+        {wardError && <InfoCallout tone="danger" role="alert">{wardError}</InfoCallout>}
+      </ConfirmDialog>
 
       {/* Dialog: เพิ่มประเภทเวร */}
       <Dialog
@@ -821,6 +968,8 @@ function MasterManagementContent() {
             onChange={event => setShiftName(event.target.value)}
             disabled={shiftCreateSaving}
           />
+          <NumberInput label="รหัสเวรเดิม" min={1} max={32767} value={shiftLegacyId}
+            onChange={setShiftLegacyId} disabled={shiftCreateSaving} />
           <NumberInput
             label="ลำดับแสดงผล"
             required
@@ -895,6 +1044,73 @@ function MasterManagementContent() {
           </form>
         )}
       </Dialog>
+
+      {/* Dialog: แก้ไขช่วงความจุเตียงมาตรฐาน */}
+      <Dialog
+        open={Boolean(editCapacityTarget)}
+        onClose={() => { if (!editCapacitySaving) setEditCapacityTarget(null); }}
+        title="แก้ไขช่วงความจุเตียงมาตรฐาน"
+        description={editCapacityTarget ? `วันที่เริ่มใช้งาน ${formatThaiDate(editCapacityTarget.effective_from, { month: "long" })}` : undefined}
+        busy={editCapacitySaving}
+        actions={
+          <>
+            <Button variant="secondary" disabled={editCapacitySaving} onClick={() => setEditCapacityTarget(null)}>
+              ยกเลิก
+            </Button>
+            <Button type="submit" form="master-edit-capacity-form" icon="save" loading={editCapacitySaving}>
+              บันทึกการแก้ไข
+            </Button>
+          </>
+        }
+      >
+        {editCapacityTarget && (
+          <form id="master-edit-capacity-form" className="master-dialog-form" onSubmit={submitEditCapacity}>
+            <TextInput
+              label="วันที่เริ่มใช้งาน"
+              value={formatThaiDate(editCapacityTarget.effective_from, { month: "long" })}
+              readOnly
+            />
+            <ThaiDatePicker
+              label="วันที่สิ้นสุด (ถ้ามี)"
+              hint="เว้นว่างหากยังใช้งานต่อเนื่องไม่มีกำหนดสิ้นสุด"
+              value={editCapacityTo}
+              min={editCapacityTarget.effective_from}
+              onChange={value => {
+                setEditCapacityTo(value);
+                setEditCapacityError("");
+              }}
+              disabled={editCapacitySaving}
+            />
+            <NumberInput
+              label="จำนวนเตียงมาตรฐาน"
+              required
+              min={1}
+              max={2147483647}
+              value={editCapacityBeds}
+              onChange={value => {
+                setEditCapacityBeds(value);
+                setEditCapacityError("");
+              }}
+              disabled={editCapacitySaving}
+            />
+            {editCapacityError && (
+              <InfoCallout tone="danger" title="แก้ไขความจุเตียงไม่สำเร็จ" role="alert">
+                {editCapacityError}
+              </InfoCallout>
+            )}
+          </form>
+        )}
+      </Dialog>
+
+      <ConfirmDialog
+        open={Boolean(deleteCapacityTarget)}
+        onClose={() => { if (!deleteCapacitySaving) setDeleteCapacityTarget(null); }}
+        onConfirm={confirmDeleteCapacity}
+        title="ยืนยันการลบช่วงความจุเตียงมาตรฐาน"
+        description={deleteCapacityTarget ? `ต้องการลบช่วงความจุ ${formatThaiNumber(deleteCapacityTarget.bed_count)} เตียง (เริ่มวันที่ ${formatThaiDate(deleteCapacityTarget.effective_from, { month: "long" })}) ใช่หรือไม่?` : ""}
+        confirmLabel="ลบช่วงความจุ"
+        loading={deleteCapacitySaving}
+      />
 
       <div className="master-toast">
         <Toast

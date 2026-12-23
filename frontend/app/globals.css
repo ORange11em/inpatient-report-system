@@ -148,7 +148,8 @@ body:has(> .login-page) { display: flex; flex-direction: column; min-height: 100
 }
 .login-hospital-logo { display: block; width: min(100%, var(--sidebar-width)); height: auto; }
 .login-heading h1 { font-size: var(--text-page-title); margin: var(--space-5) 0 var(--space-1); text-wrap: balance; }
-.login-heading p, .login-panel .alert, .login-help { margin: 0; }
+.login-heading p, .login-help { margin: 0; }
+.login-panel [role="alert"] { margin: 0; font-size: var(--text-base); }
 .login-heading { padding-bottom: var(--space-4); border-bottom: var(--border-width) solid var(--color-border); }
 .login-help { text-align: center; }
 .maintenance-panel { width: min(100%, var(--dialog-width)); }

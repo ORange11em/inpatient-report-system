@@ -5,6 +5,7 @@ import { AppShell } from "@/components/AppShell";
 import { useAuth } from "@/components/AuthProvider";
 import { Button, Card, ConfirmDialog, EmptyState, ErrorState, PageHeader, Select, Skeleton, Toast } from "@/components/ui";
 import { PressureIndicatorCard, ReadmissionIndicatorCard } from "@/components/indicators/IndicatorCards";
+import { WardKpiOverview } from "@/components/indicators/WardKpiOverview";
 import { apiRequest, getErrorMessage } from "@/lib/api";
 import { preferredWard } from "@/lib/workspace.mjs";
 import { indicatorChanged, pressureDisabledReason } from "@/lib/indicator-view.mjs";
@@ -146,6 +147,9 @@ export default function IndicatorsPage() {
       await apiRequest("/indicators/pressure/" + wardId + "/" + serviceDate, {
         method: "PUT",
         csrfToken,
+        headers: daily.found ? {
+          "X-Previous-Counts": [Number(daily.baseline.stage2_4_cases), Number(daily.baseline.at_risk_patient_days)].join(",")
+        } : {},
         body: {
           stage2_4_cases: Number(pressure.stage2_4_cases),
           at_risk_patient_days: Number(pressure.at_risk_patient_days)
@@ -165,6 +169,9 @@ export default function IndicatorsPage() {
       await apiRequest("/indicators/readmission/" + wardId + "/" + reportMonth + "-01", {
         method: "PUT",
         csrfToken,
+        headers: monthly.found ? {
+          "X-Previous-Counts": [Number(monthly.baseline.readmit_count), Number(monthly.baseline.discharge_count)].join(",")
+        } : {},
         body: {
           readmit_count: Number(readmission.readmit_count),
           discharge_count: Number(readmission.discharge_count)
@@ -210,6 +217,7 @@ export default function IndicatorsPage() {
       </div>
     </div>
     {dailyReady && daily.entryStatus === "unknown" && <Button variant="secondary" icon="refresh" onClick={retryDaily}>ตรวจสถานะเวรบ่ายและโหลดข้อมูลใหม่</Button>}
+    {wardId && <WardKpiOverview wardId={wardId} wardName={ward?.name} serviceDate={serviceDate} reportMonth={reportMonth} refreshKey={`${daily.notice}|${monthly.notice}`} />}
     <ConfirmDialog open={Boolean(confirmation)} onClose={cancelChange} onConfirm={continueChange} title="มีข้อมูลที่ยังไม่บันทึก" description="การดำเนินการนี้จะทิ้งค่าที่แก้ไขในส่วนที่เปลี่ยน กรุณาบันทึกก่อนหากต้องการเก็บข้อมูล" confirmLabel="ทิ้งค่าและดำเนินการต่อ" />
     <div className="indicators-toast"><Toast open={Boolean(toast)} title={toast} onClose={() => setToast("")} /></div>
   </div></AppShell>;

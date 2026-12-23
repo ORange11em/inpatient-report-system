@@ -1,9 +1,10 @@
 from datetime import date, datetime
-from typing import Literal
+from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, field_validator, model_validator
 
+from app.models import ANNOUNCEMENT_TITLE_MAX_LENGTH, REFER_SUBTYPE_FIELDS
 from app.security import PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH, validate_password_policy
 
 
@@ -11,13 +12,22 @@ class StrictModel(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
-class AnnouncementInput(StrictModel):
-    title: str = Field(min_length=1, max_length=240)
+class AnnouncementFields(StrictModel):
+    title: str = Field(min_length=1, max_length=ANNOUNCEMENT_TITLE_MAX_LENGTH)
     body: str = Field(min_length=1)
     published: bool = False
 
 
-class AnnouncementOut(AnnouncementInput):
+class AnnouncementInput(AnnouncementFields):
+    @field_validator("title", "body")
+    @classmethod
+    def reject_blank_text(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("announcement text cannot be blank")
+        return value
+
+
+class AnnouncementOut(AnnouncementFields):
     model_config = ConfigDict(from_attributes=True)
     id: UUID
     version: int
@@ -57,7 +67,7 @@ class WardCreate(StrictModel):
             raise ValueError("value cannot be blank")
         return value.strip()
 
-    @field_validator("short_name", mode="before")
+    @field_validator("short_name", "legacy_code", mode="before")
     @classmethod
     def normalize_optional_short_name(cls, value):
         if value is None:
@@ -66,6 +76,10 @@ class WardCreate(StrictModel):
             cleaned = value.strip()
             return cleaned or None
         return value
+
+
+class WardStatusUpdate(StrictModel):
+    is_active: bool = Field(strict=True)
 
 
 class WardOut(BaseModel):
@@ -105,7 +119,7 @@ class ShiftPatch(StrictModel):
     display_order: int | None = Field(default=None, ge=0, le=32767)
     is_active: bool | None = None
 
-    @field_validator("display_name", "display_order")
+    @field_validator("display_name", "display_order", "is_active")
     @classmethod
     def reject_null_updates(cls, value):
         if value is None:
@@ -141,6 +155,28 @@ class CapacityCreate(StrictModel):
         if isinstance(value, bool):
             raise ValueError("boolean is not a valid bed count")
         return value
+
+
+class CapacityPatch(StrictModel):
+    effective_to: date | None = None
+    bed_count: int | None = Field(default=None, gt=0, le=2147483647)
+
+    @field_validator("bed_count", mode="before")
+    @classmethod
+    def reject_boolean_bed_count(cls, value):
+        if isinstance(value, bool):
+            raise ValueError("boolean is not a valid bed count")
+        return value
+
+    @model_validator(mode="before")
+    @classmethod
+    def require_any_change(cls, values):
+        if isinstance(values, dict):
+            if "bed_count" in values and values["bed_count"] is None:
+                raise ValueError("bed_count cannot be null")
+            if not any(key in values for key in ("bed_count", "effective_to")):
+                raise ValueError("at least one field must be updated")
+        return values
 
 
 class CapacityOut(BaseModel):
@@ -179,6 +215,7 @@ COUNTER_FIELDS = (
     "patient_type1", "patient_type2", "patient_type3", "patient_type4", "patient_type5",
     "em_hn", "em_rn", "em_tn", "em_pn", "em_aid",
 )
+ALL_COUNTER_FIELDS = (*COUNTER_FIELDS, *REFER_SUBTYPE_FIELDS)
 
 
 class PressureUpdate(StrictModel):
@@ -211,10 +248,22 @@ class EntryIndicators(StrictModel):
     previous_readmission: ReadmissionUpdate | None = None
 
 
+def require_iso_calendar_date(value):
+    if type(value) is date:
+        return value
+    if not isinstance(value, str) or len(value) != 10 or value[4] != "-" or value[7] != "-":
+        raise ValueError("service_date must use Gregorian YYYY-MM-DD")
+    return value
+
+
+EntryDate = Annotated[date, BeforeValidator(require_iso_calendar_date)]
+
+
 class DailyEntryCreate(EntryIndicators):
+    previous_pressure: PressureUpdate | None = None
     ward_id: UUID
-    service_date: date
-    shift_type_id: int = Field(gt=0)
+    service_date: EntryDate
+    shift_type_id: int = Field(gt=0, le=2147483647)
     amount_bed: int = Field(gt=0, le=2147483647)
     pt_on: int = Field(default=0, ge=0, le=2147483647)
     pt_in: int = Field(default=0, ge=0, le=2147483647)
@@ -222,6 +271,9 @@ class DailyEntryCreate(EntryIndicators):
     pt_home: int = Field(default=0, ge=0, le=2147483647)
     pt_move_b: int = Field(default=0, ge=0, le=2147483647)
     pt_send: int = Field(default=0, ge=0, le=2147483647)
+    pt_send_self: int = Field(default=0, ge=0, le=2147483647)
+    pt_send_ambulance: int = Field(default=0, ge=0, le=2147483647)
+    pt_send_intubated: int = Field(default=0, ge=0, le=2147483647)
     pt_dead: int = Field(default=0, ge=0, le=2147483647)
     pt_non_voluntary: int = Field(default=0, ge=0, le=2147483647)
     pt_ad: int = Field(default=0, ge=0, le=2147483647)
@@ -231,6 +283,9 @@ class DailyEntryCreate(EntryIndicators):
     nb_home: int = Field(default=0, ge=0, le=2147483647)
     nb_move_b: int = Field(default=0, ge=0, le=2147483647)
     nb_send: int = Field(default=0, ge=0, le=2147483647)
+    nb_send_self: int = Field(default=0, ge=0, le=2147483647)
+    nb_send_ambulance: int = Field(default=0, ge=0, le=2147483647)
+    nb_send_intubated: int = Field(default=0, ge=0, le=2147483647)
     nb_dead: int = Field(default=0, ge=0, le=2147483647)
     nb_non_voluntary: int = Field(default=0, ge=0, le=2147483647)
     nb_ad: int = Field(default=0, ge=0, le=2147483647)
@@ -246,18 +301,11 @@ class DailyEntryCreate(EntryIndicators):
     em_aid: int = Field(default=0, ge=0, le=2147483647)
     specialties: list[SpecialtyValue] = Field(default_factory=list, max_length=26)
 
-    @field_validator("shift_type_id", "amount_bed", *COUNTER_FIELDS, mode="before")
+    @field_validator("shift_type_id", "amount_bed", *ALL_COUNTER_FIELDS, mode="before")
     @classmethod
     def reject_boolean_numbers(cls, value):
         if isinstance(value, bool):
             raise ValueError("boolean is not a valid integer count")
-        return value
-
-    @field_validator("service_date", mode="before")
-    @classmethod
-    def require_iso_calendar_date(cls, value):
-        if isinstance(value, str) and (len(value) != 10 or value[4] != "-" or value[7] != "-"):
-            raise ValueError("service_date must use Gregorian YYYY-MM-DD")
         return value
 
 
@@ -270,6 +318,9 @@ class DailyEntryPatch(EntryIndicators):
     pt_home: int | None = Field(default=None, ge=0, le=2147483647)
     pt_move_b: int | None = Field(default=None, ge=0, le=2147483647)
     pt_send: int | None = Field(default=None, ge=0, le=2147483647)
+    pt_send_self: int | None = Field(default=None, ge=0, le=2147483647)
+    pt_send_ambulance: int | None = Field(default=None, ge=0, le=2147483647)
+    pt_send_intubated: int | None = Field(default=None, ge=0, le=2147483647)
     pt_dead: int | None = Field(default=None, ge=0, le=2147483647)
     pt_non_voluntary: int | None = Field(default=None, ge=0, le=2147483647)
     pt_ad: int | None = Field(default=None, ge=0, le=2147483647)
@@ -279,6 +330,9 @@ class DailyEntryPatch(EntryIndicators):
     nb_home: int | None = Field(default=None, ge=0, le=2147483647)
     nb_move_b: int | None = Field(default=None, ge=0, le=2147483647)
     nb_send: int | None = Field(default=None, ge=0, le=2147483647)
+    nb_send_self: int | None = Field(default=None, ge=0, le=2147483647)
+    nb_send_ambulance: int | None = Field(default=None, ge=0, le=2147483647)
+    nb_send_intubated: int | None = Field(default=None, ge=0, le=2147483647)
     nb_dead: int | None = Field(default=None, ge=0, le=2147483647)
     nb_non_voluntary: int | None = Field(default=None, ge=0, le=2147483647)
     nb_ad: int | None = Field(default=None, ge=0, le=2147483647)
@@ -294,7 +348,7 @@ class DailyEntryPatch(EntryIndicators):
     em_aid: int | None = Field(default=None, ge=0, le=2147483647)
     specialties: list[SpecialtyValue] | None = Field(default=None, max_length=26)
 
-    @field_validator("expected_version", "amount_bed", *COUNTER_FIELDS, mode="before")
+    @field_validator("expected_version", "amount_bed", *ALL_COUNTER_FIELDS, mode="before")
     @classmethod
     def reject_boolean_numbers(cls, value):
         if isinstance(value, bool):
@@ -305,10 +359,10 @@ class DailyEntryPatch(EntryIndicators):
     @classmethod
     def reject_null_counters(cls, values):
         if isinstance(values, dict):
-            null_fields = [name for name in COUNTER_FIELDS if name in values and values[name] is None]
+            null_fields = [name for name in ALL_COUNTER_FIELDS if name in values and values[name] is None]
             if null_fields:
                 raise ValueError("counter fields cannot be null")
-            if not any(name in values for name in (*COUNTER_FIELDS, "amount_bed", "specialties", "pressure", "readmission")):
+            if not any(values.get(name) is not None for name in (*ALL_COUNTER_FIELDS, "amount_bed", "specialties", "pressure", "readmission")):
                 raise ValueError("at least one field must be updated")
         return values
 
@@ -327,6 +381,9 @@ class DailyEntryOut(BaseModel):
     pt_home: int
     pt_move_b: int
     pt_send: int
+    pt_send_self: int = 0
+    pt_send_ambulance: int = 0
+    pt_send_intubated: int = 0
     pt_dead: int
     pt_non_voluntary: int
     pt_ad: int
@@ -336,6 +393,9 @@ class DailyEntryOut(BaseModel):
     nb_home: int
     nb_move_b: int
     nb_send: int
+    nb_send_self: int = 0
+    nb_send_ambulance: int = 0
+    nb_send_intubated: int = 0
     nb_dead: int
     nb_non_voluntary: int
     nb_ad: int
@@ -369,10 +429,12 @@ class EntryFormOut(BaseModel):
     pt_on: int
     nb_on: int
     amount_bed: int | None
+    standard_bed: int | None = None
     source_date: date | None
     source_shift_id: int | None
     readmission: ReadmissionUpdate | None
     pressure: PressureUpdate | None
+    refer_subtypes_unclassified: bool = False
 
 
 class ConfirmRequest(StrictModel):
@@ -567,3 +629,4 @@ class OccupancyReportOut(BaseModel):
     months: list[str]
     wards: list[OccupancyWardOut]
     total: OccupancyTotalOut
+    has_data: bool = False

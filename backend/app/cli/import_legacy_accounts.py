@@ -14,6 +14,7 @@ from pathlib import Path
 from sqlalchemy import select
 
 from app.cli.import_legacy import SOURCE_SYSTEM, _transaction, check_local_development_target, find_actor
+from app.cli.legacy_csv import CREDENTIALS, read_csv
 from app.db import get_session_factory
 from app.models import (
     LegacyImportIssue,
@@ -30,7 +31,7 @@ from app.security import hash_password, normalize_username, validate_password_po
 SOURCE_TABLE = "account"
 TARGET_TABLE = "users"
 REQUIRED_HEADERS = {"id", "user_login", "user_name", "ward"}
-FORBIDDEN_CREDENTIAL_HEADERS = {"pass_login", "password", "password_hash"}
+FORBIDDEN_CREDENTIAL_HEADERS = CREDENTIALS
 
 
 def parse_args():
@@ -49,20 +50,7 @@ def parse_args():
 
 
 def load_account_source(path: Path) -> tuple[str, list[dict[str, str]]]:
-    if not path.is_file():
-        raise RuntimeError("source CSV file was not found")
-    raw_bytes = path.read_bytes()
-    checksum = hashlib.sha256(raw_bytes).hexdigest()
-    with path.open("r", encoding="utf-8-sig", newline="") as handle:
-        reader = csv.DictReader(handle)
-        headers = list(reader.fieldnames or [])
-        lowered = {h.strip().lower() for h in headers}
-        if FORBIDDEN_CREDENTIAL_HEADERS & lowered:
-            raise RuntimeError("source_csv_must_not_contain_credentials")
-        missing = sorted(REQUIRED_HEADERS - set(headers))
-        if missing:
-            raise RuntimeError("source CSV is missing required columns: " + ", ".join(missing))
-        rows = list(reader)
+    checksum, rows, _ = read_csv(path, REQUIRED_HEADERS)
     return checksum, rows
 
 
@@ -120,10 +108,9 @@ def add_account_map_entries(
     user_login: str,
     target_username: str,
 ) -> None:
-    if user_login:
-        account_map.setdefault(user_login, target_username)
-    if legacy_id:
-        account_map.setdefault(legacy_id, target_username)
+    for key in (user_login, legacy_id):
+        if key and account_map.setdefault(key, target_username) != target_username:
+            raise RuntimeError("ambiguous_legacy_account_id_or_login")
 
 
 def write_account_map(path: Path, account_map: dict[str, str]) -> int:
@@ -167,7 +154,16 @@ async def perform(
     write_account_map_path: Path | None = None,
 ) -> dict:
     check_local_development_target()
+    if write_account_map_path and source_path.resolve() == write_account_map_path.resolve():
+        raise RuntimeError("account_map_would_overwrite_source")
     checksum, rows = load_account_source(source_path)
+    # A repeated login must never pick whichever ward/role happened to arrive first.
+    identities = {}
+    for row in rows:
+        login = normalize_username(row["user_login"].strip())
+        identity = (row["id"].strip(), row["ward"].strip(), row["user_name"].strip())
+        if login and identities.setdefault(login, identity) != identity:
+            raise RuntimeError("conflicting_legacy_account_rows")
 
     factory = get_session_factory()
     account_map: dict[str, str] = {}
@@ -274,7 +270,7 @@ async def perform(
                 ward = None
                 if not is_admin:
                     ward = await db.scalar(select(Ward).where(Ward.legacy_code == ward_code))
-                    if not ward:
+                    if not ward or not ward.is_active:
                         result["rows_failed"] += 1
                         result["error_reasons"]["ward_mapping_missing"] += 1
                         issues.append((row_hash, "ward_mapping_missing"))
