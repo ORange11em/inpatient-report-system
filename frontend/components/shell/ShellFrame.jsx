@@ -12,7 +12,7 @@ import { formatThaiDate, formatThaiTime, todayISO } from "@/lib/thai-date.mjs";
 import { mobileNavigation, pageContext, visibleNavigation } from "@/lib/workspace.mjs";
 
 function PendingBadge({ count }) {
-  return count > 0 ? <span className="shell-count" aria-label={`${count} รายการรอยืนยัน`}>{count > 99 ? "99+" : count}</span> : null;
+  return count > 0 ? <span className="shell-count" role="img" aria-label={`${count} รายการรอยืนยัน`} /> : null;
 }
 function UserMenu({ user, ward, onLogout, onProfile, onPassword, placement }) {
   const ref = useRef(null);
